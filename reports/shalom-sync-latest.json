@@ -1,35 +1,26 @@
 {
-  "timestamp": "2026-11-27T19:18:31.385Z",
+  "timestamp": "2026-11-28T17:54:40.276Z",
   "dryRun": false,
-  "durationSec": 6.8,
-  "hasChanges": true,
-  "totalChangesCount": 1,
+  "durationSec": 9.9,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
-    "apiTotal": 571,
-    "activeValid": 503,
-    "soloOrigenNoRecibe": 11,
-    "disabledReal": 19,
-    "hiddenInternalOrQa": 41,
-    "dbUpserted": 1,
+    "apiTotal": 572,
+    "activeValid": 504,
+    "soloOrigenNoRecibe": 0,
+    "disabledReal": 29,
+    "hiddenInternalOrQa": 42,
+    "dbUpserted": 0,
     "staticCatalogCount": 535,
-    "canonicalDestinations": 503
+    "canonicalDestinations": 504
   },
   "crossVerification": {
-    "ok": true,
+    "ok": false,
     "source": "https://newwebservices.shalomcontrol.com/api/v1/web/agencias/listar",
-    "total": 571,
-    "destCount": 503,
-    "error": null,
-    "discrepanciesCaught": [
-      {
-        "id": 365,
-        "code": "HPACO",
-        "name": "LIMA / LIMA / LURIGANCHO / HUACHIPA CO",
-        "origen": false,
-        "destino": false,
-        "reason": "Discrepancia atrapada: deshabilitada en Shalom oficial (origen=0, destino=0 — no envía ni recibe)"
-      }
-    ]
+    "total": 0,
+    "destCount": 0,
+    "error": "HTTP 401 Unauthorized",
+    "discrepanciesCaught": []
   },
   "changes": {
     "newAgencies": [],
@@ -39,14 +30,7 @@
     "addressChanged": [],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
-    "deactivatedReal": [
-      {
-        "id": 240,
-        "code": "PRO.SJL",
-        "name": "LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES",
-        "reason": "Sede cerrada o temporalmente deshabilitada en Shalom (habilitado=false)"
-      }
-    ],
+    "deactivatedReal": [],
     "deactivatedInternalOrQa": [],
     "sanitizedCount": 0,
     "sanitizedNotable": []
@@ -121,6 +105,12 @@
       "code": "AVJSGZ",
       "name": "CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA (POR DEFINIR)",
       "address": "AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA"
+    },
+    {
+      "id": 752,
+      "code": "CYHNA",
+      "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR)",
+      "address": "AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA"
     }
   ]
 }

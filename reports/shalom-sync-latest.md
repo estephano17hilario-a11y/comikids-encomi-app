@@ -1,20 +1,20 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** viernes, 27 de noviembre de 2026, 2:18:31 p. m.
+- **Fecha (Hora Perú):** sábado, 28 de noviembre de 2026, 12:54:40 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 6.8s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
-- **Verificación Cruzada Oficial (`shalomcontrol.com`):** ✅ Activa (571 registros verificados · exige `ter_habilitado_OS=1` y `destino=1` · 1 discrepancias del proxy atrapadas)
+- **Duración:** 9.9s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
+- **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
 
 | Métrica | Cantidad |
 |---|---:|
-| 📡 Total registros devueltos por API Shalom | **571** |
-| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **503** |
-| 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **11** |
-| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **19** |
-| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **41** |
+| 📡 Total registros devueltos por API Shalom | **572** |
+| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **504** |
+| 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **0** |
+| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **29** |
+| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **42** |
 | ✨ Nuevas agencias agregadas | **0** |
 | 🌟 Agencias reactivadas / recién habilitadas | **0** |
 | 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
@@ -22,26 +22,12 @@
 | 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
-| 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **1** |
+| 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
 
-## 🛡️ Discrepancias Atrapadas por Verificación Cruzada Oficial (1)
-
-> Estas agencias aparecían con `habilitado: true` en el proxy (`api.shalom-api-peru.com`), pero en el servidor oficial de Shalom (`shalomcontrol.com`) tienen `destino: 0` (no reciben encomiendas como destino). Fueron bloqueadas automáticamente para evitar rechazos en ventanilla.
-
-| ID | Código | Agencia | Origen | Destino | Motivo |
-|---:|---|---|---:|---:|---|
-| 365 | `HPACO` | LIMA / LIMA / LURIGANCHO / HUACHIPA CO | ❌ 0 | 🚫 0 | Discrepancia atrapada: deshabilitada en Shalom oficial (origen=0, destino=0 — no envía ni recibe) |
-
-## 🛑 8. Agencias Cerradas / Deshabilitadas (Bajas con vigencia informativa de 30 días) (1)
-
-| ID | Código | Agencia | Motivo |
-|---:|---|---|---|
-| 240 | `PRO.SJL` | LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES | Sede cerrada o temporalmente deshabilitada en Shalom (habilitado=false) |
-
-## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (11)
+## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (12)
 
 > Estas sedes existen en la API de Shalom pero aún tienen `habilitado: false`. En cuanto Shalom las habilite, el cron diario de las **5:00 AM** las activará automáticamente.
 
@@ -58,6 +44,7 @@
 | 746 | `MCICA` | LA LIBERTAD / TRUJILLO / EL PORVENIR / AV MANCO INCA | CALLE MANCO INCA 0522 PP .JJ, REF. CRUCE CON AV. PUMACAHUA Y A 1 CDRA. DE SEDALIB |
 | 747 | `HRZPRA` | ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR) | AV. CENTENARIO N°2371 – BARRIO PALMIRA, REF. AL COSTADO DE VENTA DE COMIDAS PLAZA NORTE |
 | 751 | `AVJSGZ` | CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA (POR DEFINIR) | AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA |
+| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR) | AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA |
 
 ---
 _Generado automáticamente por `scripts/sync-shalom.mjs` (Cron Diario 05:00 AM Hora Perú)._

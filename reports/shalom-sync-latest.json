@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-11-29T18:27:50.777Z",
+  "timestamp": "2026-11-30T23:04:14.411Z",
   "dryRun": false,
-  "durationSec": 10.5,
-  "hasChanges": false,
-  "totalChangesCount": 0,
+  "durationSec": 8.2,
+  "hasChanges": true,
+  "totalChangesCount": 4,
   "totals": {
     "apiTotal": 572,
     "activeValid": 504,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 29,
-    "hiddenInternalOrQa": 42,
-    "dbUpserted": 0,
+    "disabledReal": 30,
+    "hiddenInternalOrQa": 41,
+    "dbUpserted": 3,
     "staticCatalogCount": 535,
     "canonicalDestinations": 504
   },
@@ -27,8 +27,36 @@
     "reactivated": [],
     "renamed": [],
     "codeChanged": [],
-    "addressChanged": [],
-    "locationChanged": [],
+    "addressChanged": [
+      {
+        "id": 251,
+        "code": "PACAN",
+        "name": "LA LIBERTAD / CHEPEN / PACANGA / PACANGUILLA",
+        "oldAddress": "CARRETERA PANAMERICANA # 835 - URB. PACANGUILLA - DISTRITO PACANGA, REFERENCIA: EN LA MISMA PANAMERICANA",
+        "newAddress": "CARRETERA PANAMERICANA N.° 1049 URB. PACANGUILLA. REF. A UNA CDRA. DEL ESTABLECIMIENTO DE SALUD PACANGUILLA."
+      },
+      {
+        "id": 594,
+        "code": "AVJSQNS",
+        "name": "LORETO / MAYNAS / IQUITOS SAN JUAN BAUTISTA / AV JOSE A. QUIÑONES",
+        "oldAddress": "AV. JOSÉ ABELARDO QUIÑONES # 2475 SAN JUAN BAUTISTA - MAYNAS - LORETO, REF. FRENTE A LA UNIVERSIDAD CIENTÍFICA DEL PERÚ (UCP)",
+        "newAddress": "CALLE MIRAFLORES 3, AP COMUNIDAD CAMP. REF. CALLE MIRAFLORES CON AV. JOSÉ ABELARDO QUIÑONES AL COSTADO DE LA DISCOTECA KALI."
+      }
+    ],
+    "locationChanged": [
+      {
+        "id": 251,
+        "code": "PACAN",
+        "name": "LA LIBERTAD / CHEPEN / PACANGA / PACANGUILLA",
+        "details": "GPS: (-7.154513, -79.446302) → (-7.1531574014463, -79.448057617721)"
+      },
+      {
+        "id": 594,
+        "code": "AVJSQNS",
+        "name": "LORETO / MAYNAS / IQUITOS SAN JUAN BAUTISTA / AV JOSE A. QUIÑONES",
+        "details": "GPS: (-3.7704160308984, -73.281970858895) → (-3.7747947550776, -73.287303987268)"
+      }
+    ],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
     "deactivatedInternalOrQa": [],
@@ -109,7 +137,7 @@
     {
       "id": 752,
       "code": "CYHNA",
-      "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR)",
+      "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
       "address": "AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA"
     }
   ]

@@ -327,7 +327,10 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
     if (referencia) localStorage.setItem('incomi_saved_reference', referencia);
   }, [referencia]);
 
-  // Shalom Hook
+  const selectedMethod: MetodoEnvio | undefined =
+    activeShippingMethods.find(m => m.id === selectedMethodId) || activeShippingMethods[0];
+
+  // Shalom Hook (solo consulta al servidor cuando el usuario elige Shalom en el paso 3)
   const {
     agencies: shalomAgenciesList,
     isLocating,
@@ -340,7 +343,10 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
     setShowOnlyNearest5,
     triggerGpsLookup,
     getTopNearestAgencies
-  } = useShalomAgencies({ initialDepartment: 'TODOS' });
+  } = useShalomAgencies({
+    initialDepartment: 'TODOS',
+    enabled: organicStep === 3 && selectedMethod?.tipo_formulario === 'shalom',
+  });
 
   const [selectedAgencyObject, setSelectedAgencyObject] = useState<ShalomAgency | null>(() => {
     try {
@@ -365,7 +371,7 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
   const shalomSearchBoxRef = React.useRef<HTMLDivElement>(null);
   const [showMapModal, setShowMapModal] = useState(false);
 
-  // Olva Hook & State (376 Agencias Nacionales)
+  // Olva Hook & State (376 Agencias Nacionales - solo consulta al servidor cuando el usuario elige Olva en el paso 3)
   const {
     agencies: olvaAgenciesList,
     isLocating: isLocatingOlva,
@@ -378,7 +384,11 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
     showOnlyNearest5: showOnlyNearest5Olva,
     setShowOnlyNearest5: setShowOnlyNearest5Olva,
     locateAndSort: triggerOlvaGpsLookup,
-  } = useOlvaAgencies({ initialDepartment: 'TODOS', autoFetchNearby: true });
+  } = useOlvaAgencies({
+    initialDepartment: 'TODOS',
+    autoFetchNearby: false,
+    enabled: organicStep === 3 && selectedMethod?.tipo_formulario === 'olva',
+  });
 
   const [selectedOlvaAgencyObject, setSelectedOlvaAgencyObject] = useState<OlvaAgency | null>(() => {
     try {
@@ -488,7 +498,16 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
         }
       }
       const saved = localStorage.getItem('incomi_current_receipt_order');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed: Pedido = JSON.parse(saved);
+      // Expirar el comprobante cacheado tras 15 minutos para evitar que clientas recurrentes
+      // reenvíen por WhatsApp un comprobante antiguo de días anteriores sin crear un pedido nuevo.
+      const createdMs = parsed?.created_at ? new Date(parsed.created_at).getTime() : 0;
+      if (!createdMs || isNaN(createdMs) || Date.now() - createdMs > 15 * 60 * 1000) {
+        localStorage.removeItem('incomi_current_receipt_order');
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -550,9 +569,6 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
       setIsAgencyListOpen(true);
     }
   };
-
-  const selectedMethod: MetodoEnvio | undefined =
-    activeShippingMethods.find(m => m.id === selectedMethodId) || activeShippingMethods[0];
 
   // Agencias creadas por la empresa (no Shalom, Olva ni motorizado con mapa): la clienta escribe el destino
   const isCustomDeliveryMethod = Boolean(
@@ -929,14 +945,16 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
         }
       }
 
+      const cleanWhatsappDigits = whatsapp.trim().replace(/\D/g, '');
       const clientUserData = activeUser ? {
         ...activeUser,
-        dni: validDni || (activeUser.dni && activeUser.dni.length >= 8 && !activeUser.dni.startsWith('9') && !activeUser.dni.startsWith('usr-') ? activeUser.dni : (validDni || ''))
+        dni: validDni || activeUser.dni || cleanWhatsappDigits,
+        telefono_default: cleanWhatsappDigits || activeUser.telefono_default || '',
       } : {
         id: 'usr-' + Date.now().toString(36),
-        dni: validDni || '',
+        dni: validDni || cleanWhatsappDigits,
         nombre_completo: nombreCompleto.trim(),
-        telefono_default: whatsapp.trim(),
+        telefono_default: cleanWhatsappDigits || whatsapp.trim(),
         email: correoCliente.trim() || undefined,
         password_hash: 'incomi2026',
         rol: 'client',
@@ -964,7 +982,7 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
         empresa_id: tallerConfig?.empresa_id || undefined,
       };
 
-      // Creación del pedido (esperado y confirmado en Supabase antes de continuar)
+      // Creación del pedido: estrictamente confirmada en Supabase antes de mostrar éxito o abrir WhatsApp
       const newOrder = await createPedido(orderPayload);
       triggerConfetti();
       setCreatedOrder(newOrder);
@@ -975,26 +993,13 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
         login(userIdentifier, 'incomi2026').catch(e => console.warn('Background login warn:', e));
       }
 
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error al registrar el envío:', err);
-      // En caso extremo de excepción local, fallback garantizado de creación local
-      try {
-        const fallbackOrder = await ordersService.createPedido({
-          usuario_id: 'usr-' + Date.now().toString(36),
-          detalles_bordado: `Envío de Mercadería para ${nombreCompleto.trim()}`,
-          metodo_envio_codigo: selectedMethod?.codigo || 'shalom',
-          metodo_envio_nombre: selectedMethod?.nombre || 'Envío',
-          destino_detalle: finalDestinoDetalle,
-          fecha_limite: fechaEnvioDeseada || new Date().toISOString().split('T')[0],
-          campos_personalizados: customFieldValues,
-          empresa_id: tallerConfig?.empresa_id || undefined,
-        });
-        triggerConfetti();
-        setCreatedOrder(fallbackOrder);
-        setShowDispatchAnimation(true);
-      } catch {
-        setErrorMsg('Ocurrió un problema al guardar el pedido. Por favor intenta presionar de nuevo para confirmar.');
-      }
+      const message =
+        err?.message && typeof err.message === 'string' && err.message.length > 10
+          ? err.message
+          : 'No pudimos guardar tu pedido en el sistema por un problema de conexión. Por favor intenta presionar Confirmar nuevamente.';
+      setErrorMsg(message);
     } finally {
       setSubmitting(false);
     }
@@ -1018,10 +1023,14 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
       ? `https://www.google.com/maps?q=${orderLat},${orderLng}`
       : undefined;
 
+    const rawUserDni = order?.usuario?.dni && !(order.usuario.dni.length === 9 && order.usuario.dni.startsWith('9')) && !order.usuario.dni.startsWith('usr-')
+      ? order.usuario.dni
+      : '';
+
     return {
       destinatario: nombreCompleto.trim() || order?.usuario?.nombre_completo || 'Cliente',
       telefonoCliente: whatsapp.trim() || order?.usuario?.telefono_default || order?.usuario?.dni || '',
-      documentoRecojo: dniShalom.trim() || order?.usuario?.dni_default || order?.usuario?.dni || '',
+      documentoRecojo: dniShalom.trim() || order?.usuario?.dni_default || rawUserDni || '',
       correoCliente: correoCliente.trim() || order?.usuario?.email_default || order?.usuario?.email || undefined,
       modalidadOlva: selectedMethod?.tipo_formulario === 'olva' ? olvaModalidad : undefined,
       tipoEnvio: selectedMethod?.nombre || order?.metodo_envio_nombre || (selectedMethod?.tipo_formulario === 'shalom' ? 'Agencia Shalom Nacional' : (selectedMethod?.tipo_formulario === 'olva' ? 'Olva Courier Nacional' : 'Motorizado Local Lima')),

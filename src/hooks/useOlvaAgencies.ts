@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { OlvaAgency } from '../types/database.types';
 import { OLVA_AGENCIES } from '../data/olvaAgencies';
@@ -9,7 +9,14 @@ export interface UseOlvaAgenciesOptions {
   autoFetchNearby?: boolean;
   initialDepartment?: string;
   defaultLimit?: number;
+  enabled?: boolean;
 }
+
+// Caché en memoria a nivel de módulo (TTL 10 min) + deduplicación de solicitudes en vuelo.
+// Evita tormentas de GET /olva_agencies hacia PostgREST/Supabase.
+const OLVA_CACHE_TTL_MS = 10 * 60 * 1000;
+let olvaCatalogCache: { data: OlvaAgency[]; fetchedAt: number } | null = null;
+let olvaInFlightPromise: Promise<OlvaAgency[]> | null = null;
 
 export interface UserCoordinates {
   latitude: number;
@@ -123,19 +130,25 @@ export function calculateDistanceMeters(lat1: number, lon1: number, lat2: number
  * Hook personalizado para la gestión, mapa interactivo y geolocalización inteligente de Agencias Olva Courier
  */
 export function useOlvaAgencies(options: UseOlvaAgenciesOptions = {}) {
-  const { autoFetchNearby = false, initialDepartment = 'TODOS', defaultLimit = 1000 } = options;
+  const { autoFetchNearby = false, initialDepartment = 'TODOS', defaultLimit = 1000, enabled = true } = options;
 
   const [agencies, setAgencies] = useState<OlvaAgency[]>([]);
   const [allAgencies, setAllAgencies] = useState<OlvaAgency[]>([]);
   const [nearestAgency, setNearestAgency] = useState<OlvaAgency | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<UserCoordinates | null>(null);
+  const userLocationRef = useRef<UserCoordinates | null>(null);
+  const hasInitializedRef = useRef<boolean>(false);
   const [selectedDepartment, setSelectedDepartment] = useState<string>(initialDepartment);
   const [searchQuery, setSearchQueryState] = useState<string>('');
   const [showOnlyNearest5, setShowOnlyNearest5] = useState<boolean>(false);
+
+  useEffect(() => {
+    userLocationRef.current = userLocation;
+  }, [userLocation]);
 
   const setSearchQuery = useCallback((query: string) => {
     setSearchQueryState(query);
@@ -242,82 +255,100 @@ export function useOlvaAgencies(options: UseOlvaAgenciesOptions = {}) {
   }, []);
 
   /**
-   * Cargar catálogo general desde Supabase o fallback local
+   * Cargar catálogo general desde Supabase (con caché compartida) o fallback local
    */
-  const fetchAgenciesCatalog = useCallback(async (coords?: UserCoordinates | null) => {
+  const fetchAgenciesCatalog = useCallback(async (coords?: UserCoordinates | null, forceRefresh = false) => {
     setLoading(true);
     try {
       let catalog: OlvaAgency[] = [];
 
-      if (supabase) {
-        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-        const { data, error: dbError } = await supabase
-          .from('olva_agencies')
-          .select('*')
-          .or(`is_active.eq.true,and(is_active.eq.false,deleted_at.gte.${thirtyDaysAgo})`)
-          .order('name', { ascending: true })
-          .limit(defaultLimit);
+      const now = Date.now();
+      if (!forceRefresh && olvaCatalogCache && now - olvaCatalogCache.fetchedAt < OLVA_CACHE_TTL_MS) {
+        catalog = olvaCatalogCache.data;
+      } else {
+        if (!olvaInFlightPromise) {
+          olvaInFlightPromise = (async () => {
+            let loaded: OlvaAgency[] = [];
+            if (supabase) {
+              try {
+                const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+                const { data, error: dbError } = await supabase
+                  .from('olva_agencies')
+                  .select('*')
+                  .or(`is_active.eq.true,and(is_active.eq.false,deleted_at.gte.${thirtyDaysAgo})`)
+                  .order('name', { ascending: true })
+                  .limit(defaultLimit);
 
-        if (!dbError && data && data.length > 0) {
-          catalog = data.map((row: any) => {
-            const item: OlvaAgency = {
-              id: row.id,
-              code: row.code,
-              nombre: row.name,
-              departamento: row.department,
-              provincia: row.province,
-              distrito: row.district,
-              department: row.department,
-              province: row.province,
-              district: row.district,
-              ubigeo: row.ubigeo,
-              direccion: row.address,
-              telefono: row.phone,
-              horario: row.schedule,
-              tipo: row.tipo,
-              is_partner: row.is_partner,
-              latitude: row.latitude ? Number(row.latitude) : null,
-              longitude: row.longitude ? Number(row.longitude) : null,
-              is_active: row.is_active !== false,
-              previous_name: row.previous_name || null,
-              previous_address: row.previous_address || null,
-              previous_agency_info: row.previous_agency_info || null,
-              name_changed_at: row.name_changed_at || null,
-              deleted_at: row.deleted_at || null,
-            };
-            item.full_display_name = formatFullOlvaAgencyName(item);
-            return item;
+                if (!dbError && data && data.length > 0) {
+                  loaded = data.map((row: any) => {
+                    const item: OlvaAgency = {
+                      id: row.id,
+                      code: row.code,
+                      nombre: row.name,
+                      departamento: row.department,
+                      provincia: row.province,
+                      distrito: row.district,
+                      department: row.department,
+                      province: row.province,
+                      district: row.district,
+                      ubigeo: row.ubigeo,
+                      direccion: row.address,
+                      telefono: row.phone,
+                      horario: row.schedule,
+                      tipo: row.tipo,
+                      is_partner: row.is_partner,
+                      latitude: row.latitude ? Number(row.latitude) : null,
+                      longitude: row.longitude ? Number(row.longitude) : null,
+                      is_active: row.is_active !== false,
+                      previous_name: row.previous_name || null,
+                      previous_address: row.previous_address || null,
+                      previous_agency_info: row.previous_agency_info || null,
+                      name_changed_at: row.name_changed_at || null,
+                      deleted_at: row.deleted_at || null,
+                    };
+                    item.full_display_name = formatFullOlvaAgencyName(item);
+                    return item;
+                  });
+                }
+              } catch (err) {
+                console.warn('Fallback a catálogo local Olva:', err);
+              }
+            }
+
+            if (loaded.length === 0) {
+              loaded = filterAgenciesWithVigencia(OLVA_AGENCIES).map(a => {
+                const item: OlvaAgency = {
+                  ...a,
+                  department: a.departamento,
+                  province: a.provincia,
+                  district: a.distrito,
+                  latitude: a.latitude ? Number(a.latitude) : null,
+                  longitude: a.longitude ? Number(a.longitude) : null,
+                  is_active: a.is_active !== false,
+                };
+                item.full_display_name = formatFullOlvaAgencyName(item);
+                return item;
+              });
+            }
+
+            loaded = filterAgenciesWithVigencia(loaded);
+            olvaCatalogCache = { data: loaded, fetchedAt: Date.now() };
+            return loaded;
+          })().finally(() => {
+            olvaInFlightPromise = null;
           });
         }
+        catalog = await olvaInFlightPromise;
       }
 
-      if (catalog.length === 0) {
-        catalog = filterAgenciesWithVigencia(OLVA_AGENCIES).map(a => {
-          const item: OlvaAgency = {
-            ...a,
-            department: a.departamento,
-            province: a.provincia,
-            district: a.distrito,
-            latitude: a.latitude ? Number(a.latitude) : null,
-            longitude: a.longitude ? Number(a.longitude) : null,
-            is_active: a.is_active !== false,
-          };
-          item.full_display_name = formatFullOlvaAgencyName(item);
-          return item;
-        });
-      }
-
-      // Filtrar asegurando vigencia de 30 días
-      catalog = filterAgenciesWithVigencia(catalog);
-
-      const targetCoords = coords || userLocation;
+      const targetCoords = coords || userLocationRef.current;
+      const finalList = targetCoords ? applyDistances(catalog, targetCoords) : catalog;
       if (targetCoords) {
-        catalog = applyDistances(catalog, targetCoords);
-        setNearestAgency(catalog[0] || null);
+        setNearestAgency(finalList[0] || null);
       }
 
-      setAllAgencies(catalog);
-      setAgencies(catalog);
+      setAllAgencies(finalList);
+      setAgencies(finalList);
     } catch (err: any) {
       console.warn('Usando catálogo local de agencias Olva:', err);
       let localCat: OlvaAgency[] = filterAgenciesWithVigencia(OLVA_AGENCIES).map(a => ({
@@ -330,7 +361,7 @@ export function useOlvaAgencies(options: UseOlvaAgenciesOptions = {}) {
         is_active: a.is_active !== false,
         full_display_name: formatFullOlvaAgencyName(a)
       }));
-      const targetCoords = coords || userLocation;
+      const targetCoords = coords || userLocationRef.current;
       if (targetCoords) {
         localCat = applyDistances(localCat, targetCoords);
         setNearestAgency(localCat[0] || null);
@@ -340,10 +371,12 @@ export function useOlvaAgencies(options: UseOlvaAgenciesOptions = {}) {
     } finally {
       setLoading(false);
     }
-  }, [userLocation, applyDistances, defaultLimit]);
+  }, [applyDistances, defaultLimit]);
 
-  // Carga inicial
+  // Carga inicial controlada: corre UNA sola vez cuando el hook está habilitado
   useEffect(() => {
+    if (!enabled || hasInitializedRef.current) return;
+    hasInitializedRef.current = true;
     let isMounted = true;
 
     async function init() {
@@ -361,15 +394,17 @@ export function useOlvaAgencies(options: UseOlvaAgenciesOptions = {}) {
     return () => {
       isMounted = false;
     };
-  }, [autoFetchNearby, requestUserLocation, fetchAgenciesCatalog]);
+  }, [enabled, autoFetchNearby, requestUserLocation, fetchAgenciesCatalog]);
 
-  // Actualizar distancias cuando cambia la ubicación
+  // Actualizar distancias cuando cambia la ubicación (sin re-consultar Supabase)
   useEffect(() => {
-    if (userLocation && allAgencies.length > 0) {
-      const withDist = applyDistances(allAgencies, userLocation);
-      setAllAgencies(withDist);
+    if (!userLocation) return;
+    setAllAgencies(prev => {
+      if (prev.length === 0) return prev;
+      const withDist = applyDistances(prev, userLocation);
       setNearestAgency(withDist[0] || null);
-    }
+      return withDist;
+    });
   }, [userLocation, applyDistances]);
 
   /**

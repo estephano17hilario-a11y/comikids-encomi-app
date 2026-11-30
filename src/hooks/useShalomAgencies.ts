@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { ShalomAgency } from '../types/database.types';
 import { SHALOM_AGENCIES } from '../data/shalomAgencies';
@@ -9,7 +9,13 @@ export interface UseShalomAgenciesOptions {
   autoFetchNearby?: boolean;
   initialDepartment?: string;
   defaultLimit?: number;
+  enabled?: boolean;
 }
+
+// Caché en memoria a nivel de módulo (TTL 10 min) + deduplicación de solicitudes en vuelo.
+const SHALOM_CACHE_TTL_MS = 10 * 60 * 1000;
+let shalomCatalogCache: { data: ShalomAgency[]; fetchedAt: number } | null = null;
+let shalomInFlightPromise: Promise<ShalomAgency[]> | null = null;
 
 export interface UserCoordinates {
   latitude: number;
@@ -120,19 +126,25 @@ export function calculateDistanceMeters(lat1: number, lon1: number, lat2: number
  * Hook personalizado para la gestión, mapa interactivo y geolocalización inteligente de Agencias Shalom
  */
 export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
-  const { autoFetchNearby = false, initialDepartment = 'TODOS', defaultLimit = 1500 } = options;
+  const { autoFetchNearby = false, initialDepartment = 'TODOS', defaultLimit = 1500, enabled = true } = options;
 
   const [agencies, setAgencies] = useState<ShalomAgency[]>([]);
   const [allAgencies, setAllAgencies] = useState<ShalomAgency[]>([]);
   const [nearestAgency, setNearestAgency] = useState<ShalomAgency | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<UserCoordinates | null>(null);
+  const userLocationRef = useRef<UserCoordinates | null>(null);
+  const hasInitializedRef = useRef<boolean>(false);
   const [selectedDepartment, setSelectedDepartment] = useState<string>(initialDepartment);
   const [searchQuery, setSearchQueryState] = useState<string>('');
   const [showOnlyNearest5, setShowOnlyNearest5] = useState<boolean>(false);
+
+  useEffect(() => {
+    userLocationRef.current = userLocation;
+  }, [userLocation]);
 
   const setSearchQuery = useCallback((query: string) => {
     setSearchQueryState(query);
@@ -239,83 +251,101 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
   }, []);
 
   /**
-   * Cargar catálogo general desde Supabase o fallback local
+   * Cargar catálogo general desde Supabase (con caché compartida) o fallback local
    */
-  const fetchAgenciesCatalog = useCallback(async (coords?: UserCoordinates | null) => {
+  const fetchAgenciesCatalog = useCallback(async (coords?: UserCoordinates | null, forceRefresh = false) => {
     setLoading(true);
     try {
       let catalog: ShalomAgency[] = [];
 
-      if (supabase) {
-        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-        const { data, error: dbError } = await supabase
-          .from('shalom_agencies')
-          .select('*')
-          .or(`is_active.eq.true,and(is_active.eq.false,deleted_at.gte.${thirtyDaysAgo})`)
-          .order('name', { ascending: true })
-          .limit(defaultLimit);
+      const now = Date.now();
+      if (!forceRefresh && shalomCatalogCache && now - shalomCatalogCache.fetchedAt < SHALOM_CACHE_TTL_MS) {
+        catalog = shalomCatalogCache.data;
+      } else {
+        if (!shalomInFlightPromise) {
+          shalomInFlightPromise = (async () => {
+            let loaded: ShalomAgency[] = [];
+            if (supabase) {
+              try {
+                const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+                const { data, error: dbError } = await supabase
+                  .from('shalom_agencies')
+                  .select('*')
+                  .or(`is_active.eq.true,and(is_active.eq.false,deleted_at.gte.${thirtyDaysAgo})`)
+                  .order('name', { ascending: true })
+                  .limit(defaultLimit);
 
-        if (!dbError && data && data.length > 0) {
-          catalog = data.map((row: any) => {
-            const item: ShalomAgency = {
-              id: row.id,
-              code: row.code,
-              nombre: row.name,
-              departamento: row.department,
-              provincia: row.province,
-              distrito: row.district,
-              department: row.department,
-              province: row.province,
-              district: row.district,
-              ubigeo: row.ubigeo,
-              dep_id: row.dep_id,
-              prov_id: row.prov_id,
-              dist_id: row.dist_id,
-              direccion: row.address,
-              telefono: row.phone,
-              horario: row.schedule,
-              latitude: row.latitude ? Number(row.latitude) : null,
-              longitude: row.longitude ? Number(row.longitude) : null,
-              is_active: row.is_active !== false,
-              previous_name: row.previous_name || null,
-              previous_address: row.previous_address || null,
-              previous_agency_info: row.previous_agency_info || null,
-              name_changed_at: row.name_changed_at || null,
-              deleted_at: row.deleted_at || null,
-            };
-            item.full_display_name = formatFullAgencyName(item);
-            return item;
+                if (!dbError && data && data.length > 0) {
+                  loaded = data.map((row: any) => {
+                    const item: ShalomAgency = {
+                      id: row.id,
+                      code: row.code,
+                      nombre: row.name,
+                      departamento: row.department,
+                      provincia: row.province,
+                      distrito: row.district,
+                      department: row.department,
+                      province: row.province,
+                      district: row.district,
+                      ubigeo: row.ubigeo,
+                      dep_id: row.dep_id,
+                      prov_id: row.prov_id,
+                      dist_id: row.dist_id,
+                      direccion: row.address,
+                      telefono: row.phone,
+                      horario: row.schedule,
+                      latitude: row.latitude ? Number(row.latitude) : null,
+                      longitude: row.longitude ? Number(row.longitude) : null,
+                      is_active: row.is_active !== false,
+                      previous_name: row.previous_name || null,
+                      previous_address: row.previous_address || null,
+                      previous_agency_info: row.previous_agency_info || null,
+                      name_changed_at: row.name_changed_at || null,
+                      deleted_at: row.deleted_at || null,
+                    };
+                    item.full_display_name = formatFullAgencyName(item);
+                    return item;
+                  });
+                }
+              } catch (err) {
+                console.warn('Fallback a catálogo local Shalom:', err);
+              }
+            }
+
+            if (loaded.length === 0) {
+              loaded = filterAgenciesWithVigencia(SHALOM_AGENCIES).map(a => {
+                const item: ShalomAgency = {
+                  ...a,
+                  department: a.departamento,
+                  province: a.provincia,
+                  district: a.distrito,
+                  latitude: a.latitude ? Number(a.latitude) : null,
+                  longitude: a.longitude ? Number(a.longitude) : null,
+                  is_active: a.is_active !== false,
+                };
+                item.full_display_name = formatFullAgencyName(item);
+                return item;
+              });
+            }
+
+            loaded = filterAgenciesWithVigencia(loaded);
+            shalomCatalogCache = { data: loaded, fetchedAt: Date.now() };
+            return loaded;
+          })().finally(() => {
+            shalomInFlightPromise = null;
           });
         }
+        catalog = await shalomInFlightPromise;
       }
 
-      if (catalog.length === 0) {
-        catalog = filterAgenciesWithVigencia(SHALOM_AGENCIES).map(a => {
-          const item: ShalomAgency = {
-            ...a,
-            department: a.departamento,
-            province: a.provincia,
-            district: a.distrito,
-            latitude: a.latitude ? Number(a.latitude) : null,
-            longitude: a.longitude ? Number(a.longitude) : null,
-            is_active: a.is_active !== false,
-          };
-          item.full_display_name = formatFullAgencyName(item);
-          return item;
-        });
-      }
-
-      // Filtrar asegurando vigencia de 30 días
-      catalog = filterAgenciesWithVigencia(catalog);
-
-      const targetCoords = coords || userLocation;
+      const targetCoords = coords || userLocationRef.current;
+      const finalList = targetCoords ? applyDistances(catalog, targetCoords) : catalog;
       if (targetCoords) {
-        catalog = applyDistances(catalog, targetCoords);
-        setNearestAgency(catalog[0] || null);
+        setNearestAgency(finalList[0] || null);
       }
 
-      setAllAgencies(catalog);
-      setAgencies(catalog);
+      setAllAgencies(finalList);
+      setAgencies(finalList);
     } catch (err: any) {
       console.warn('Usando catálogo local de agencias Shalom:', err);
       let localCat: ShalomAgency[] = filterAgenciesWithVigencia(SHALOM_AGENCIES).map(a => ({
@@ -328,7 +358,7 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
         is_active: a.is_active !== false,
         full_display_name: formatFullAgencyName(a)
       }));
-      const targetCoords = coords || userLocation;
+      const targetCoords = coords || userLocationRef.current;
       if (targetCoords) {
         localCat = applyDistances(localCat, targetCoords);
         setNearestAgency(localCat[0] || null);
@@ -338,10 +368,12 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
     } finally {
       setLoading(false);
     }
-  }, [userLocation, applyDistances, defaultLimit]);
+  }, [applyDistances, defaultLimit]);
 
-  // Carga inicial
+  // Carga inicial controlada: corre UNA sola vez cuando el hook está habilitado
   useEffect(() => {
+    if (!enabled || hasInitializedRef.current) return;
+    hasInitializedRef.current = true;
     let isMounted = true;
 
     async function init() {
@@ -359,7 +391,7 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
     return () => {
       isMounted = false;
     };
-  }, [autoFetchNearby, fetchAgenciesCatalog, requestUserLocation]);
+  }, [enabled, autoFetchNearby, fetchAgenciesCatalog, requestUserLocation]);
 
   /**
    * Obtener las N sedes más cercanas

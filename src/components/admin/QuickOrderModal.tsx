@@ -178,8 +178,9 @@ export const QuickOrderModal: React.FC<Props> = ({ onClose }) => {
       }
 
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(err?.message || 'No se pudo guardar el pedido en el servidor. Intenta nuevamente.');
     } finally {
       setSubmitting(false);
     }

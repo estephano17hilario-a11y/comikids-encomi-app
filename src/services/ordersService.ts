@@ -1943,7 +1943,117 @@ class OrdersService {
       updated_at: now,
     };
 
-    // Guardar inmediatamente en localStorage local
+    // PERSISTENCIA REAL Y DIRECTA EN SUPABASE (AWAITED Y VERIFICADA):
+    // Garantiza que el pedido esté 100% guardado y confirmado en el servidor antes de mostrar éxito o abrir WhatsApp.
+    const client = supabase;
+    if (isSupabaseConfigured && client) {
+      // 1. Sincronizar usuario si existe (sin provocar conflicto de PK en usuarios de Motorizado)
+      if (pedidoData.usuario) {
+        const rawDni = (pedidoData.usuario.dni || '').trim().toUpperCase().replace(/\s+/g, '');
+        const rawPhone = (pedidoData.usuario.telefono_default || '').replace(/\D/g, '');
+        const canonicalUserId = pedidoData.usuario.id;
+        const resolvedDni = rawDni || rawPhone || canonicalUserId;
+
+        const cleanUser = {
+          id: canonicalUserId,
+          dni: resolvedDni,
+          nombre_completo: pedidoData.usuario.nombre_completo || 'Cliente',
+          edad: pedidoData.usuario.edad ? Number(pedidoData.usuario.edad) : null,
+          genero: pedidoData.usuario.genero || null,
+          motivo_compra: pedidoData.usuario.motivo_compra || null,
+          password_hash: pedidoData.usuario.password_hash || 'incomi2026',
+          rol: pedidoData.usuario.rol || 'client',
+          avatar_url: pedidoData.usuario.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${resolvedDni}`,
+          puntos_xp: pedidoData.usuario.puntos_xp || 0,
+          nivel: pedidoData.usuario.nivel || 1,
+          telefono_default: rawPhone || pedidoData.usuario.telefono_default || null,
+          dni_default: pedidoData.usuario.dni_default || (rawDni.length === 8 ? rawDni : null),
+          distrito_default: pedidoData.usuario.distrito_default || null,
+          direccion_default: pedidoData.usuario.direccion_default || null,
+          referencia_default: pedidoData.usuario.referencia_default || null,
+          email: pedidoData.usuario.email || pedidoData.usuario.email_default || null,
+          email_default: pedidoData.usuario.email_default || null,
+          olva_modalidad_default: pedidoData.usuario.olva_modalidad_default || null,
+          datos_adicionales_completados: Boolean(pedidoData.usuario.datos_adicionales_completados),
+          created_at: pedidoData.usuario.created_at || now,
+        };
+
+        try {
+          const { data: existingById } = await Promise.race([
+            client.from('usuarios').select('id').eq('id', canonicalUserId).maybeSingle(),
+            new Promise<{ data: null }>((resolve) => setTimeout(() => resolve({ data: null }), 3500))
+          ]);
+          if (existingById?.id) {
+            await Promise.race([
+              client.from('usuarios').update({
+                nombre_completo: cleanUser.nombre_completo,
+                telefono_default: cleanUser.telefono_default,
+                dni_default: cleanUser.dni_default,
+                distrito_default: cleanUser.distrito_default,
+                direccion_default: cleanUser.direccion_default,
+                referencia_default: cleanUser.referencia_default,
+                email: cleanUser.email,
+                email_default: cleanUser.email_default,
+                olva_modalidad_default: cleanUser.olva_modalidad_default,
+              }).eq('id', canonicalUserId),
+              new Promise((_, r) => setTimeout(() => r(new Error('User update timeout')), 3500))
+            ]);
+          } else {
+            await Promise.race([
+              client.from('usuarios').upsert(cleanUser, { onConflict: 'dni' }),
+              new Promise((_, r) => setTimeout(() => r(new Error('User upsert timeout')), 3500))
+            ]);
+          }
+        } catch (uErr) {
+          console.warn('[SUPABASE USUARIO NOTICE]:', uErr);
+        }
+      }
+
+      // 2. Guardar el pedido en Supabase con reintentos y confirmación obligatoria (.select().single())
+      const dbPayload = this.sanitizePedidoForDb(newPedido);
+      let savedInSupabase = false;
+      let lastErrorMsg = '';
+
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const { data: confirmedRow, error: insErr } = await Promise.race([
+            client
+              .from('pedidos')
+              .upsert(dbPayload, { onConflict: 'id' })
+              .select('id, codigo_seguimiento')
+              .single(),
+            new Promise<{ data: null; error: any }>((resolve) =>
+              setTimeout(() => resolve({ data: null, error: new Error('Tiempo de espera agotado al conectar con el servidor') }), 10000)
+            )
+          ]);
+
+          if (!insErr && confirmedRow?.id) {
+            savedInSupabase = true;
+            console.log(`[SUPABASE SUCCESS] Pedido ${newPedido.codigo_seguimiento} confirmado en la nube (intento ${attempt})`);
+            this.dequeuePendingOrder(newPedido.id);
+            break;
+          } else {
+            lastErrorMsg = insErr?.message || 'Sin confirmación del servidor';
+            console.warn(`[SUPABASE RETRY ${attempt}] Error guardando pedido:`, insErr);
+          }
+        } catch (attErr: any) {
+          lastErrorMsg = attErr?.message || 'Fallo de red';
+          console.warn(`[SUPABASE RETRY EXCEPTION ${attempt}]:`, attErr);
+        }
+        if (attempt < 3) {
+          await new Promise(r => setTimeout(r, attempt * 800));
+        }
+      }
+
+      if (!savedInSupabase) {
+        console.error('[SUPABASE ERROR] Pedido NO confirmado en Supabase tras 3 intentos:', newPedido.id, lastErrorMsg);
+        throw new Error(
+          'No pudimos confirmar tu registro en el servidor por un problema de conexión. Tus datos siguen completos: presiona "Confirmar" nuevamente.'
+        );
+      }
+    }
+
+    // Guardar en localStorage solo una vez confirmado en la nube (o en modo offline sin Supabase)
     const orders = this.getLocalOrders(targetEmpresaId);
     const updated = [newPedido, ...orders];
     this.saveLocalOrders(updated, targetEmpresaId);
@@ -1951,86 +2061,6 @@ class OrdersService {
     // Contar pedidos previos del usuario para dar XP
     const allOrders = this.getLocalOrders(targetEmpresaId);
     const userOrderCount = allOrders.filter(o => o.usuario_id === pedidoData.usuario_id).length;
-
-    // PERSISTENCIA REAL Y DIRECTA EN SUPABASE (AWAITED):
-    // Garantiza que el pedido esté 100% guardado y confirmado en el servidor antes de permitir el despacho y abrir WhatsApp
-    const client = supabase;
-    if (isSupabaseConfigured && client) {
-      try {
-        // 1. Sincronizar usuario si existe (con timeout de 2.5s)
-        if (pedidoData.usuario) {
-          const userDni = (pedidoData.usuario.dni || '').trim().toUpperCase().replace(/\s+/g, '');
-          const canonicalUserId = pedidoData.usuario.id;
-          const cleanUser = {
-            id: canonicalUserId,
-            dni: userDni || canonicalUserId,
-            nombre_completo: pedidoData.usuario.nombre_completo || 'Cliente',
-            edad: pedidoData.usuario.edad ? Number(pedidoData.usuario.edad) : null,
-            genero: pedidoData.usuario.genero || null,
-            motivo_compra: pedidoData.usuario.motivo_compra || null,
-            password_hash: pedidoData.usuario.password_hash || 'incomi2026',
-            rol: pedidoData.usuario.rol || 'client',
-            avatar_url: pedidoData.usuario.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${userDni || canonicalUserId}`,
-            puntos_xp: pedidoData.usuario.puntos_xp || 0,
-            nivel: pedidoData.usuario.nivel || 1,
-            telefono_default: pedidoData.usuario.telefono_default || null,
-            dni_default: pedidoData.usuario.dni_default || (userDni.length === 8 ? userDni : null),
-            distrito_default: pedidoData.usuario.distrito_default || null,
-            direccion_default: pedidoData.usuario.direccion_default || null,
-            referencia_default: pedidoData.usuario.referencia_default || null,
-            email: pedidoData.usuario.email || pedidoData.usuario.email_default || null,
-            email_default: pedidoData.usuario.email_default || null,
-            olva_modalidad_default: pedidoData.usuario.olva_modalidad_default || null,
-            datos_adicionales_completados: Boolean(pedidoData.usuario.datos_adicionales_completados),
-            created_at: pedidoData.usuario.created_at || now,
-          };
-
-          try {
-            await Promise.race([
-              client.from('usuarios').upsert(cleanUser, { onConflict: 'dni' }),
-              new Promise((_, r) => setTimeout(() => r(new Error('User timeout')), 2500))
-            ]);
-          } catch (uErr) {
-            console.warn('[SUPABASE USUARIO NOTICE]:', uErr);
-          }
-        }
-
-        // 2. Guardar el pedido en Supabase con reintentos
-        const dbPayload = this.sanitizePedidoForDb(newPedido);
-        let savedInSupabase = false;
-
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            const { error: insErr } = await Promise.race([
-              client.from('pedidos').upsert(dbPayload, { onConflict: 'id' }),
-              new Promise<{ error: any }>((_, r) => setTimeout(() => r({ error: new Error('Timeout pedidos upsert') }), 4000))
-            ]);
-
-            if (!insErr) {
-              savedInSupabase = true;
-              console.log(`[SUPABASE SUCCESS] Pedido ${newPedido.codigo_seguimiento} guardado exitosamente en la nube (intento ${attempt})`);
-              this.dequeuePendingOrder(newPedido.id);
-              break;
-            } else {
-              console.warn(`[SUPABASE RETRY ${attempt}] Error guardando pedido:`, insErr);
-            }
-          } catch (attErr) {
-            console.warn(`[SUPABASE RETRY EXCEPTION ${attempt}]:`, attErr);
-          }
-          if (attempt < 3) {
-            await new Promise(r => setTimeout(r, 400));
-          }
-        }
-
-        if (!savedInSupabase) {
-          console.warn('[SUPABASE WARN] Encolando pedido pendiente tras reintentos fallidos:', newPedido.id);
-          this.enqueuePendingOrder(newPedido);
-        }
-      } catch (cloudErr) {
-        console.warn('[SUPABASE PERSISTENCE WARN]:', cloudErr);
-        this.enqueuePendingOrder(newPedido);
-      }
-    }
 
     // Tareas secundarias asíncronas (XP y Logros) ejecutadas en segundo plano
     setTimeout(async () => {

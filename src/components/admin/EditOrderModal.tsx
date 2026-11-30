@@ -180,7 +180,7 @@ export const EditOrderModal: React.FC<Props> = ({ pedido, onClose, onSave }) => 
     locateAndSort: triggerOlvaGpsLookup,
     userLocation: userLocationOlva,
     gpsError: gpsErrorOlva,
-  } = useOlvaAgencies({ initialDepartment: 'TODOS', autoFetchNearby: true });
+  } = useOlvaAgencies({ initialDepartment: 'TODOS', autoFetchNearby: false });
 
   const [olvaModalidad, setOlvaModalidad] = useState<'agencia' | 'domicilio'>(() => {
     if (pedido.destino_detalle?.toLowerCase().includes('domicilio')) return 'domicilio';

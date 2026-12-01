@@ -219,24 +219,32 @@ export class ShalomController {
   }
 
   /**
-   * Crea una orden en Shalom Pro API de forma 100% determinista y anti-errores
+   * Ejecución interna directa de creación de orden en Shalom Pro API (reutilizada por createOrder HTTP y BatchJobsService en VPS)
    */
-  public static async createOrder(
-    request: FastifyRequest<{
-      Body: {
-        order: any;
-        auth?: {
-          email?: string;
-          password?: string;
-          apiKey?: string;
-        };
-      };
-    }>,
-    reply: FastifyReply
-  ) {
+  public static async createOrderDirect(params: {
+    order: any;
+    auth?: {
+      email?: string;
+      password?: string;
+      apiKey?: string;
+    };
+  }): Promise<{
+    httpStatus?: number;
+    success: boolean;
+    data?: any;
+    agency_name?: string;
+    agency_official?: string;
+    agency_full_name?: string;
+    terminal_id?: number;
+    aereo?: boolean;
+    error?: string;
+    is_rate_limit?: boolean;
+    retry_after_seconds?: number;
+    pickup_code_rejected?: string;
+  }> {
     let pickupCode = '';
     try {
-      const { order, auth } = request.body || {};
+      const { order, auth } = params || {};
       const credentials = await ShalomController.getShalomCredentials({
         'x-shalom-email': auth?.email,
         'x-shalom-password': auth?.password,
@@ -244,10 +252,11 @@ export class ShalomController {
       });
 
       if (!order) {
-        return reply.code(400).send({
+        return {
+          httpStatus: 400,
           success: false,
           error: 'Datos de la orden requeridos',
-        });
+        };
       }
 
       const headers: Record<string, string> = {
@@ -293,10 +302,10 @@ export class ShalomController {
               ? `La agencia "${liveDestRow.name}" (${liveDestRow.code || destinyTerminalId}) es SOLO ENVÍOS y NO recibe encomiendas como destino en Shalom.`
               : `La agencia "${liveDestRow.name}" (${liveDestRow.code || destinyTerminalId}) está cerrada o deshabilitada como destino en Shalom.`;
             console.warn(`[SHALOM PROXY CREATE ORDER BLOCKED] ${motivo}`);
-            return reply.code(200).send({
+            return {
               success: false,
               error: `${motivo} Cambia la agencia destino del pedido antes de registrarlo en Shalom.`,
-            });
+            };
           }
         } catch (checkErr: any) {
           console.warn('[SHALOM PROXY DEST CHECK WARN]', checkErr?.message);
@@ -312,7 +321,6 @@ export class ShalomController {
       const rawDoc = String(order.receiver?.document || order.receiver?.document_number || order.destinatario?.documento || order.destinatario?.document_number || '00000000').replace(/\D/g, '');
       let cleanDoc = rawDoc;
       if (cleanDoc.length < 6 || cleanDoc === '00000000' || isNaN(Number(cleanDoc))) {
-        // Intentar rescatar DNI del destinatario si vino texto sucio
         const matchDigits = String(order.receiver?.document || order.destinatario?.documento || '').match(/\b\d{8}\b/);
         if (matchDigits) {
           cleanDoc = matchDigits[0];
@@ -375,8 +383,7 @@ export class ShalomController {
             const status = postErr.response?.status;
             const errCode = postErr.response?.data?.error?.code || postErr.response?.data?.code;
             console.warn(`[SHALOM PROXY CREATE ORDER ATTEMPT ${attempt}/${maxAttempts}]`, postErr?.response?.data || postErr.message);
-            
-            // No reintentar si el error es de validación del cliente (400, 422), rate limit (429) o bloqueo de login (shalom_login_unavailable)
+
             if (status === 400 || status === 422 || status === 429 || errCode === 'shalom_login_unavailable') {
               throw postErr;
             }
@@ -388,29 +395,21 @@ export class ShalomController {
         throw lastError;
       });
 
-      // Desempaquetar exhaustivamente los datos retornados por Shalom Pro
       const rawResData = response?.data?.data || response?.data?.order || response?.data || {};
       const oseId = rawResData.ose_id || rawResData.id || rawResData.order_id || (response?.data?.id ? response.data.id : null);
-      
-      // SEGURIDAD CRÍTICA: Si Shalom Pro no retornó un ID numérico de orden, fallar de inmediato
-      // para evitar que el usuario crea erróneamente que el pedido fue admitido en Shalom
+
       if (!oseId) {
         console.error('[SHALOM PROXY CREATE ORDER ERROR] Shalom Pro no retornó un ID de orden válido:', response?.data);
-        return reply.code(200).send({
+        return {
           success: false,
           error: 'Shalom Pro no confirmó la creación de la orden (no se recibió un ID oficial de Shalom). Verifica los datos de agencia y destinatario.',
-        });
+        };
       }
 
       const serie = rawResData.serie || response?.data?.serie || 'V204';
       const rawGuia = rawResData.guia || rawResData.guide_number || rawResData.numero_guia || response?.data?.guia;
-      // NUNCA generar guías sintéticas como 'SH-OK' o 'V204-ID'. Solo usar guía oficial si fue asignada
       const fullGuia = rawGuia ? (serie && !String(rawGuia).includes('-') ? `${serie}-${rawGuia}` : String(rawGuia)) : null;
       const trackingCode = rawResData.codigo || rawResData.tracking_code || String(oseId);
-      // CRÍTICO: El PIN confirmado es SIEMPRE la clave que el usuario envió en el recuadro (pickupCode).
-      // Shalom Pro puede retornar en rawResData.pickup_code el pin por defecto de su cuenta (ej: 0808)
-      // o un valor no deseado. Por lo tanto, si el usuario envió una clave válida de 4 dígitos,
-      // esta prevalece de forma estricta y absoluta.
       const confirmedPin = (pickupCode && pickupCode.length === 4)
         ? pickupCode
         : ((rawResData.pickup_code && String(rawResData.pickup_code).trim().replace(/\D/g, '').length === 4)
@@ -430,7 +429,6 @@ export class ShalomController {
         aereo: isAereo,
       };
 
-      // Inyectar inmediatamente la nueva orden creada en la caché en memoria para resolución en 0ms
       try {
         if (normalizedData && oseId) {
           ShalomController.cachedAllOrders = [normalizedData, ...ShalomController.cachedAllOrders];
@@ -438,7 +436,7 @@ export class ShalomController {
         }
       } catch {}
 
-      return reply.code(200).send({
+      return {
         success: true,
         data: normalizedData,
         agency_name: officialAgencyName,
@@ -446,14 +444,13 @@ export class ShalomController {
         agency_full_name: agencyFullName,
         terminal_id: destinyTerminalId,
         aereo: isAereo,
-      });
+      };
     } catch (error: any) {
       console.error('[SHALOM PROXY CREATE ORDER ERROR]', error?.response?.data || error?.message);
       const errData = error?.response?.data;
       const status = error?.response?.status;
       let errMsg = errData?.message || errData?.error?.message || errData?.error || error?.message || 'Error en Shalom Pro';
 
-      // Detección estricta de Rate Limit / Too Many Calls / Límite de ~30 llamadas de Shalom
       const isRateLimit = status === 429 ||
         /too\s*many|many\s*calls|demasiadas\s*llamadas|demasiadas\s*solicitudes|demasiadas\s*peticiones|espere|esperar|rate\s*limit|l[ií]mite\s*de\s*llamadas|quota\s*exceeded|wait\s*a\s*moment/i.test(String(errMsg));
 
@@ -472,14 +469,35 @@ export class ShalomController {
         errMsg = 'Tiempo de espera agotado al conectar con Shalom Pro (el servidor de Shalom tardó más de 25s en responder).';
       }
 
-      return reply.code(200).send({
+      return {
         success: false,
         error: errMsg,
         is_rate_limit: isRateLimit,
         retry_after_seconds: isRateLimit ? 55 : undefined,
         pickup_code_rejected: isPinError ? pickupCode : undefined,
-      });
+      };
     }
+  }
+
+  /**
+   * Crea una orden en Shalom Pro API de forma 100% determinista y anti-errores
+   */
+  public static async createOrder(
+    request: FastifyRequest<{
+      Body: {
+        order: any;
+        auth?: {
+          email?: string;
+          password?: string;
+          apiKey?: string;
+        };
+      };
+    }>,
+    reply: FastifyReply
+  ) {
+    const result = await ShalomController.createOrderDirect(request.body || ({} as any));
+    const { httpStatus, ...payload } = result;
+    return reply.code(httpStatus || 200).send(payload);
   }
 
 

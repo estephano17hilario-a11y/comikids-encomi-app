@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Pedido, TallerConfig } from '../../types/database.types';
 import { ShalomApiService } from '../../services/shalomApiService';
+import { vpsJobsService } from '../../services/vpsJobsService';
 import { extractShalomDni, extractShalomPhone } from '../../utils/shalomExcelExporter';
 import { validateShalomPin, formatShalomPin } from '../../utils/formatters';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +30,8 @@ import {
   ShieldCheck,
   FileCheck2,
   Truck,
+  Cloud,
+  Square,
 } from 'lucide-react';
 
 export type DeliveryFolderChoice = 'keep' | 'almacen' | 'alistando' | 'despachando' | 'entregado';
@@ -161,8 +164,19 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrBase64, setQrBase64] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
+  const [activeDeliveryJobId, setActiveDeliveryJobId] = useState<string | null>(null);
+  const [cancellingJob, setCancellingJob] = useState(false);
   const auditedRef = React.useRef(false);
   const cancelledAuditRef = React.useRef(false);
+  const isMountedRef = React.useRef(true);
+
+  // Al cerrar el modal o salir de la web, NUNCA detenemos el job del VPS; solo dejamos de hacer polling en este dispositivo.
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Aplicar regla de modo Bot a toda la lista
   const applyBotModeToList = (list: DeliveryOrderProgress[], mode: BotSendMode): DeliveryOrderProgress[] => {
@@ -625,111 +639,38 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
     );
   };
 
-  // EJECUCIÓN PRINCIPAL: Envía por Bot a los seleccionados + mueve automáticamente enviados + mueve los demás según elección
+  // Detener explícitamente el bot en el VPS si el usuario pulsa "Detener bot"
+  const handleCancelDeliveryJob = async () => {
+    if (!activeDeliveryJobId || cancellingJob) return;
+    if (!window.confirm('¿Detener el envío del Bot en el VPS? Los mensajes ya enviados quedarán marcados como Entregados.')) {
+      return;
+    }
+    setCancellingJob(true);
+    try {
+      await vpsJobsService.cancelJob(activeDeliveryJobId);
+      setCurrentStepText('Deteniendo bot en el VPS...');
+    } finally {
+      setCancellingJob(false);
+    }
+  };
+
+  // EJECUCIÓN PRINCIPAL:
+  // - Si NO se envía por Bot: mueve carpetas al instante de forma local.
+  // - Si SÍ se envía por Bot: delega TODO el lote al VPS en 1 sola petición para que siga ejecutándose
+  //   y guardando en Supabase incluso si el usuario cierra la ventana, bloquea el celular o sale de la web.
   const handleConfirmExecution = async () => {
     cancelledAuditRef.current = true;
     setIsAuditing(false);
     setProcessing(true);
     setCompletedSummary(null);
+    setActiveDeliveryJobId(null);
 
     const updatedList = progressList.map(p => ({ ...p }));
     const toSendByBot = isVpsWhatsAppEnabled ? updatedList.filter(p => p.sendWithBot) : [];
-    const displayPhone = senderPhone ? `(+${senderPhone.replace(/^51/, '')})` : '';
-    let firstFatalError: string | null = null;
-    let botSentCount = 0;
-    let botFailedCount = 0;
 
-    // 1. Enviar por WhatsApp Bot solo a los elegidos (uno por uno con protección anti-ban)
-    for (let i = 0; i < toSendByBot.length; i++) {
-      const item = toSendByBot[i];
-      item.sendStatus = 'sending';
-      item.errorMsg = undefined;
-      setProgressList([...updatedList]);
-
-      if (i > 0) {
-        const antiBanDelay = Math.floor(Math.random() * 1400) + 2300;
-        setCurrentStepText(
-          `Anti-Ban: esperando ${(antiBanDelay / 1000).toFixed(1)}s antes de enviar a ${item.customerName} (${i + 1}/${toSendByBot.length})...`
-        );
-        await new Promise(r => setTimeout(r, antiBanDelay));
-      }
-
-      setCurrentStepText(
-        `Enviando ${item.pdfBase64 ? 'PDF oficial' : 'aviso'} (${i + 1}/${toSendByBot.length}) a ${item.customerName} ${displayPhone}...`
-      );
-
-      const rawCode = String(item.trackingCode || '').trim();
-      const numbersOnly = rawCode.replace(/^[^\d]*/, '').replace(/\D/g, '') || rawCode;
-      const itemPickupCode = item.pickupCode || pickupCode;
-
-      const singleOrderPayload = [
-        {
-          orderId: item.orderId,
-          pedidoId: item.orderId,
-          phone: item.phone,
-          customerName: item.customerName,
-          dni: item.dni,
-          trackingCode: item.trackingCode || numbersOnly || '',
-          guideNumber: item.manualGuideInput || item.guideNumber || item.trackingCode || '',
-          agencyName: item.agencyName || 'Agencia Shalom',
-          orderCode: numbersOnly,
-          pdfBase64: item.pdfBase64 || undefined,
-          fileName: item.pdfBase64 ? item.fileName || 'guia_shalom.pdf' : undefined,
-          pickupCode: itemPickupCode,
-        },
-      ];
-
-      const sendRes = await ShalomApiService.sendDeliveryVouchers(singleOrderPayload, itemPickupCode, subInstance);
-
-      if (!sendRes.success) {
-        const errorMsg = sendRes.error || 'No se pudo enviar por WhatsApp.';
-        item.sendStatus = 'error';
-        item.errorMsg = errorMsg;
-        botFailedCount++;
-        setProgressList([...updatedList]);
-
-        if (errorMsg.toLowerCase().includes('no está conectada') || errorMsg.toLowerCase().includes('sub-qr')) {
-          firstFatalError = errorMsg;
-          for (let j = i + 1; j < toSendByBot.length; j++) {
-            toSendByBot[j].sendStatus = 'error';
-            toSendByBot[j].errorMsg = errorMsg;
-            botFailedCount++;
-          }
-          setProgressList([...updatedList]);
-          break;
-        }
-        continue;
-      }
-
-      const resItem = sendRes.results?.[0];
-      if (resItem && resItem.status === 'error') {
-        item.sendStatus = 'error';
-        item.errorMsg = resItem.error || 'Error al enviar por WhatsApp';
-        botFailedCount++;
-      } else {
-        item.sendStatus = 'completed';
-        if (resItem?.guideNumber && resItem.guideNumber !== 'S/G') item.guideNumber = resItem.guideNumber;
-        if (resItem?.pickupCode) item.pickupCode = resItem.pickupCode;
-        botSentCount++;
-      }
-      setProgressList([...updatedList]);
-    }
-
-    // Marcar explícitamente los omitidos
-    for (const item of updatedList) {
-      if (!item.sendWithBot && item.sendStatus === 'idle') {
-        item.sendStatus = 'skipped';
-      }
-    }
-    setProgressList([...updatedList]);
-
-    // 2. Construir mapa de movimientos:
-    //    - Enviados por bot exitosamente -> SIEMPRE se mueven automáticamente a 'entregado'
-    //    - Los demás (no enviados por bot) -> se mueven según la elección del usuario (individual o general)
-    //    - Los que fallaron al enviar por bot -> se quedan donde están para que no se pierdan
-    const botSentIds: string[] = [];
+    // Construir movimientos de los pedidos que NO van por bot + metadatos Shalom
     const otherMoves: Array<{ orderId: string; targetFolder: Exclude<DeliveryFolderChoice, 'keep'> }> = [];
-    const keptIds: string[] = [];
+    const nonBotKeptIds: string[] = [];
     const updatedMeta: Record<string, { guia?: string; pickupCode?: string; oseId?: string; verifiedInShalom?: boolean }> = {};
 
     for (const item of updatedList) {
@@ -749,22 +690,187 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
         };
       }
 
-      if (item.sendStatus === 'completed') {
-        botSentIds.push(item.orderId);
-      } else if (item.sendStatus === 'error') {
-        // Falló el envío del bot: mantener donde está para revisión
-        keptIds.push(item.orderId);
-      } else {
-        // No se envió por bot: aplicar carpeta elegida por el usuario
+      if (!item.sendWithBot || !isVpsWhatsAppEnabled) {
+        item.sendStatus = 'skipped';
         const target = item.nonBotFolderOverride || otherFolderChoice;
         if (target === 'keep') {
-          keptIds.push(item.orderId);
+          nonBotKeptIds.push(item.orderId);
         } else {
           otherMoves.push({ orderId: item.orderId, targetFolder: target });
         }
       }
     }
 
+    // MODO RÁPIDO SIN BOT: solo mover carpetas en Supabase y cerrar
+    if (toSendByBot.length === 0) {
+      setProgressList([...updatedList]);
+      const parts: string[] = [];
+      if (otherMoves.length > 0) {
+        const folderLabel = FOLDER_OPTIONS.find(f => f.id === otherFolderChoice)?.label || 'carpeta elegida';
+        parts.push(`${otherMoves.length} movidos a ${folderLabel}`);
+      }
+      if (nonBotKeptIds.length > 0) parts.push(`${nonBotKeptIds.length} sin mover`);
+      const summaryText = parts.join(' · ') || 'Sin cambios aplicados';
+
+      try {
+        if (onDeliveryComplete) {
+          await onDeliveryComplete({
+            botSentIds: [],
+            otherMoves,
+            keptIds: nonBotKeptIds,
+            updatedMeta,
+            botMode,
+            summaryText,
+          });
+        } else if (onOrdersDelivered) {
+          const deliveredIds = otherMoves.filter(m => m.targetFolder === 'entregado').map(m => m.orderId);
+          if (deliveredIds.length > 0) {
+            await onOrdersDelivered(deliveredIds, updatedMeta);
+          }
+        }
+      } catch (err) {
+        console.error('Error guardando entrega:', err);
+      }
+
+      setProcessing(false);
+      setCurrentStepText(summaryText);
+      setCompletedSummary({
+        botSent: 0,
+        botFailed: 0,
+        otherMoved: otherMoves.length,
+        kept: nonBotKeptIds.length,
+        done: true,
+      });
+      onClose();
+      return;
+    }
+
+    // MODO AUTÓNOMO EN EL VPS: Enviar TODO el lote en una única llamada
+    setProgressList([...updatedList]);
+    setCurrentStepText(`☁️ Enviando lote de ${toSendByBot.length} pedidos al VPS para envío autónomo...`);
+
+    const botOrdersPayload = toSendByBot.map(item => {
+      const realGuia =
+        item.manualGuideInput?.trim() ||
+        (item.guideNumber && item.guideNumber !== 'S/G' && !item.guideNumber.startsWith('SH-')
+          ? item.guideNumber
+          : undefined);
+      return {
+        orderId: item.orderId,
+        trackingCode: item.trackingCode || '',
+        customerName: item.customerName,
+        phone: item.phone,
+        dni: item.dni,
+        guideNumber: realGuia || item.guideNumber || undefined,
+        oseId: item.oseId,
+        agencyName: item.agencyName || 'Agencia Shalom',
+        pickupCode: item.pickupCode || pickupCode,
+        fileName: item.pdfBase64 ? item.fileName || 'guia_shalom.pdf' : undefined,
+        pdfBase64: item.pdfBase64 || undefined,
+        isShalom: item.isShalom,
+        verifiedInShalom: item.auditStatus === 'verified_pdf',
+      };
+    });
+
+    const otherMovesPayload = otherMoves.map(m => ({
+      orderId: m.orderId,
+      targetFolder: m.targetFolder,
+      meta: updatedMeta[m.orderId],
+    }));
+
+    const startRes = await vpsJobsService.startWhatsAppDeliveryJob({
+      empresaId: currentEmpresa?.id || tallerConfig?.empresa_id || 'empresa-master-comikids',
+      subInstance,
+      pickupCode,
+      botOrders: botOrdersPayload,
+      otherMoves: otherMovesPayload,
+      keptCount: nonBotKeptIds.length,
+    });
+
+    if (!startRes.success || !startRes.jobId) {
+      const errMsg = startRes.error || 'No se pudo iniciar el envío por Bot en el VPS.';
+      setProcessing(false);
+      setCurrentStepText(`⚠️ ${errMsg}`);
+      alert(`⚠️ ${errMsg}`);
+      return;
+    }
+
+    const jobId = startRes.jobId;
+    setActiveDeliveryJobId(jobId);
+    setCurrentStepText(
+      startRes.job?.currentStepText ||
+        `☁️ Bot iniciado en el VPS (${toSendByBot.length} pedidos). Puedes cerrar la web y continuará solo.`
+    );
+
+    // Polling en vivo mientras el modal esté abierto (si el usuario cierra el modal o la web, el VPS NO se detiene)
+    let finalJob = startRes.job || null;
+    while (isMountedRef.current) {
+      await new Promise(r => setTimeout(r, 1200));
+      if (!isMountedRef.current) return;
+
+      const latest = await vpsJobsService.getJob(jobId);
+      if (!latest) continue;
+      finalJob = latest;
+
+      if (latest.currentStepText) {
+        setCurrentStepText(latest.currentStepText);
+      }
+
+      // Sincronizar estado individual de cada pedido en la lista visual
+      for (const item of updatedList) {
+        if (!item.sendWithBot) continue;
+        const r = latest.results?.[item.orderId];
+        if (!r) continue;
+        if (r.status === 'sending') {
+          item.sendStatus = 'sending';
+          item.errorMsg = undefined;
+        } else if (r.status === 'completed') {
+          item.sendStatus = 'completed';
+          item.errorMsg = undefined;
+          if (r.guideNumber && r.guideNumber !== 'S/G') item.guideNumber = r.guideNumber;
+          if (r.pickupCode) item.pickupCode = r.pickupCode;
+          if (r.oseId) item.oseId = r.oseId;
+        } else if (r.status === 'error') {
+          item.sendStatus = 'error';
+          item.errorMsg = r.errorMsg || 'Error al enviar por WhatsApp';
+        }
+      }
+      setProgressList([...updatedList]);
+
+      if (latest.status !== 'running') {
+        break;
+      }
+    }
+
+    if (!isMountedRef.current) return;
+
+    // Construir resumen final (el VPS ya guardó cada pedido en Supabase inmediatamente al enviarlo)
+    const botSentIds: string[] = [];
+    const failedBotIds: string[] = [];
+    for (const item of updatedList) {
+      if (!item.sendWithBot) continue;
+      if (item.sendStatus === 'completed') {
+        botSentIds.push(item.orderId);
+        const realGuia =
+          item.manualGuideInput?.trim() ||
+          (item.guideNumber && item.guideNumber !== 'S/G' && !item.guideNumber.startsWith('SH-')
+            ? item.guideNumber
+            : undefined);
+        const pinToSave = item.pickupCode || pickupCode || undefined;
+        if (realGuia || pinToSave || item.oseId || item.auditStatus === 'verified_pdf') {
+          updatedMeta[item.orderId] = {
+            guia: realGuia,
+            pickupCode: pinToSave,
+            oseId: item.oseId,
+            verifiedInShalom: item.auditStatus === 'verified_pdf',
+          };
+        }
+      } else {
+        failedBotIds.push(item.orderId);
+      }
+    }
+
+    const keptIds = [...nonBotKeptIds, ...failedBotIds];
     const parts: string[] = [];
     if (botSentIds.length > 0) parts.push(`${botSentIds.length} enviados por bot → Entregados`);
     if (otherMoves.length > 0) {
@@ -772,9 +878,9 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
       parts.push(`${otherMoves.length} movidos a ${folderLabel}`);
     }
     if (keptIds.length > 0) parts.push(`${keptIds.length} sin mover`);
-    const summaryText = parts.join(' · ') || 'Sin cambios aplicados';
+    const summaryText = parts.join(' · ') || 'Proceso completado en VPS';
 
-    // 3. Persistir los movimientos en la app
+    // Refrescar estado local del tablero y registrar en historial de actividad (idempotente en Supabase)
     try {
       if (onDeliveryComplete) {
         await onDeliveryComplete({
@@ -795,30 +901,29 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
         }
       }
     } catch (err) {
-      console.error('Error guardando entrega:', err);
+      console.error('Error refrescando entrega local:', err);
     }
 
+    vpsJobsService.notifyUiRefresh();
     setProcessing(false);
+    setActiveDeliveryJobId(null);
 
-    if (firstFatalError) {
-      setCurrentStepText(`⚠️ ${firstFatalError}`);
-      alert(`⚠️ ${firstFatalError}`);
+    if (finalJob?.fatalError) {
+      setCurrentStepText(`⚠️ ${finalJob.fatalError}`);
+      alert(`⚠️ ${finalJob.fatalError}`);
+    } else if (finalJob?.status === 'cancelled') {
+      setCurrentStepText(`🛑 Bot detenido en VPS · ${summaryText}`);
     } else {
       setCurrentStepText(summaryText);
     }
 
     setCompletedSummary({
-      botSent: botSentCount,
-      botFailed: botFailedCount,
+      botSent: botSentIds.length,
+      botFailed: failedBotIds.length,
       otherMoved: otherMoves.length,
       kept: keptIds.length,
       done: true,
     });
-
-    // Si todo se procesó sin errores y no hubo envío lento por bot, cerrar automáticamente
-    if (botSentCount === 0 && botFailedCount === 0 && !firstFatalError) {
-      onClose();
-    }
   };
 
   // Texto claro para el botón principal
@@ -1050,13 +1155,24 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            disabled={processing}
+            disabled={processing && !activeDeliveryJobId}
+            title={activeDeliveryJobId ? 'Cerrar ventana (el Bot seguirá corriendo en el VPS)' : 'Cerrar'}
             className="min-w-10 min-h-10 flex items-center justify-center text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-colors disabled:opacity-50 shrink-0 cursor-pointer"
             aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Banner de ejecución autónoma en VPS */}
+        {processing && activeDeliveryJobId && (
+          <div className="px-4 py-2.5 bg-gradient-to-r from-emerald-950/90 via-cyan-950/80 to-indigo-950/90 border-b border-emerald-400/30 flex items-center gap-2.5 shrink-0">
+            <Cloud className="w-4 h-4 text-emerald-300 shrink-0 animate-pulse" />
+            <p className="text-[11px] sm:text-xs font-bold text-emerald-100 leading-snug">
+              Corriendo de forma autónoma en el VPS · Puedes cerrar esta ventana, bloquear el celular o salir de la web: el bot seguirá enviando los PDFs y marcando Entregados automáticamente.
+            </p>
+          </div>
+        )}
 
         {/* Cuerpo scrollable */}
         <div className="p-3 sm:p-5 overflow-y-auto space-y-3.5 flex-1 min-h-0 custom-scrollbar overscroll-contain">
@@ -1673,35 +1789,59 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
 
         {/* Footer fijo al alcance del pulgar */}
         <div className="bg-slate-950/95 px-4 sm:px-5 py-3 border-t border-white/10 flex items-center gap-2.5 shrink-0 pb-safe">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={processing}
-            className="min-h-12 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-xs sm:text-sm disabled:opacity-50 cursor-pointer shrink-0"
-          >
-            {completedSummary ? 'Listo / Cerrar' : 'Cancelar'}
-          </button>
+          {processing && activeDeliveryJobId ? (
+            <>
+              <button
+                type="button"
+                onClick={handleCancelDeliveryJob}
+                disabled={cancellingJob}
+                className="min-h-12 px-4 rounded-2xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {cancellingJob ? <Loader2 className="w-4 h-4 animate-spin" /> : <Square className="w-3.5 h-3.5 fill-current" />}
+                <span>Detener bot</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 min-h-12 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 cursor-pointer"
+              >
+                <Cloud className="w-4 h-4 shrink-0" />
+                <span className="truncate">Seguir en segundo plano (cerrar)</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={processing}
+                className="min-h-12 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-xs sm:text-sm disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {completedSummary ? 'Listo / Cerrar' : 'Cancelar'}
+              </button>
 
-          {!completedSummary && (
-            <button
-              type="button"
-              onClick={handleConfirmExecution}
-              disabled={!canConfirm}
-              className={`flex-1 min-h-12 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
-                stats.botSelected > 0
-                  ? 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:brightness-110 text-white shadow-indigo-600/30'
-                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/25'
-              }`}
-            >
-              {processing || isAuditing ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : stats.botSelected > 0 ? (
-                <Send className="w-4 h-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {!completedSummary && (
+                <button
+                  type="button"
+                  onClick={handleConfirmExecution}
+                  disabled={!canConfirm}
+                  className={`flex-1 min-h-12 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                    stats.botSelected > 0
+                      ? 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:brightness-110 text-white shadow-indigo-600/30'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/25'
+                  }`}
+                >
+                  {processing || isAuditing ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : stats.botSelected > 0 ? (
+                    <Send className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">{primaryActionLabel}</span>
+                </button>
               )}
-              <span className="truncate">{primaryActionLabel}</span>
-            </button>
+            </>
           )}
         </div>
       </div>

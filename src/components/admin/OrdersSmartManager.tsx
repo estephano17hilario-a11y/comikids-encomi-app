@@ -17,6 +17,7 @@ import {
 } from './ShalomDeliveryModal';
 import { OrderStatusNotifyModal } from './OrderStatusNotifyModal';
 import { MovementsHistoryModal } from './MovementsHistoryModal';
+import { VpsBackgroundJobsBanner } from './VpsBackgroundJobsBanner';
 import {
   activityLogService,
   ACTIVITY_LOG_EVENT,
@@ -1521,6 +1522,9 @@ export const OrdersSmartManager: React.FC = () => {
 
   return (
     <div className="space-y-3 animate-fadeIn pb-32">
+      {/* BANNER EN VIVO DE PROCESOS AUTÓNOMOS EN EL VPS (Shalom API / Bot WhatsApp) */}
+      <VpsBackgroundJobsBanner empresaId={empresaId} onDataChanged={refreshData} />
+
       {/* BARRA DE ACCIONES EN LOTE (Compacta en 2 filas: 100% visible en celulares sin perder botones) */}
       {selectionMode &&
         !isAnyModalOpen &&

@@ -4,7 +4,8 @@ import { Pedido, TallerConfig } from '../../types/database.types';
 import { downloadShalomExcel, extractShalomDni, extractShalomPhone, extractShalomOrigen } from '../../utils/shalomExcelExporter';
 import { resolveShalomAgencyDetails, isShalomOrderAereo } from '../../utils/shalomAgencyResolver';
 import { ShalomTransportSwitch, ShalomModalidad } from '../common/ShalomTransportSwitch';
-import { ShalomApiService, ShalomDispatchResult, isShalomRateLimitError } from '../../services/shalomApiService';
+import { ShalomApiService, ShalomDispatchResult } from '../../services/shalomApiService';
+import { vpsJobsService } from '../../services/vpsJobsService';
 import { getApiBaseUrl } from '../../config/api';
 import { validateShalomPin, formatShalomPin, getDailyShalomPin, getNextShalomPin, saveUsedShalomPin, getLastUsedShalomPinInfo } from '../../utils/formatters';
 
@@ -51,8 +52,9 @@ export const ShalomRegisterModal: React.FC<Props> = ({
   onClose,
   onRegistered
 }) => {
-  const { empresaConfig } = useAuth();
+  const { empresaConfig, currentEmpresa } = useAuth();
   const isShalomExcelMode = empresaConfig?.shalom_modo === 'excel';
+  const activeEmpresaId = currentEmpresa?.id || tallerConfig?.empresa_id || 'empresa-master-comikids';
 
   // Estado de edición de datos por pedido
   const [editedData, setEditedData] = useState<Record<string, { dni: string; phone: string; name: string; pickupCode?: string; aereo?: boolean }>>({});
@@ -78,35 +80,10 @@ export const ShalomRegisterModal: React.FC<Props> = ({
     pickupCodeUsed?: string;
   } | null>(null);
 
-  const skipCooldownRef = React.useRef(false);
-  const cancelDispatchRef = React.useRef(false);
-
-  // Helper de cuenta regresiva con visualización en vivo
-  const waitWithCountdown = async (
-    seconds: number,
-    reason: 'preventive' | 'rate_limit',
-    meta?: {
-      orderCodigo?: string;
-      orderIndex?: number;
-      attempt?: number;
-      maxAttempts?: number;
-      pickupCodeUsed?: string;
-    }
-  ) => {
-    skipCooldownRef.current = false;
-    for (let s = seconds; s > 0; s--) {
-      if (skipCooldownRef.current || cancelDispatchRef.current) break;
-      setCooldownState({
-        active: true,
-        secondsRemaining: s,
-        reason,
-        ...meta,
-      });
-      await new Promise(r => setTimeout(r, 1000));
-    }
-    setCooldownState(null);
-    skipCooldownRef.current = false;
-  };
+  const [activeVpsJobId, setActiveVpsJobId] = useState<string | null>(null);
+  const [vpsStepText, setVpsStepText] = useState<string>('');
+  const isMountedRef = React.useRef(true);
+  const pollTimerRef = React.useRef<number | null>(null);
   
   // Estados de WhatsApp sync
   const [isSyncingWhatsApp, setIsSyncingWhatsApp] = useState(false);
@@ -184,10 +161,17 @@ export const ShalomRegisterModal: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     document.body.style.overflow = 'hidden';
     return () => {
+      // Cerrar la ventana o salir de la web NUNCA cancela el trabajo en el VPS:
+      // solo detenemos el polling visual en este dispositivo.
+      isMountedRef.current = false;
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
       document.body.style.overflow = '';
-      cancelDispatchRef.current = true;
     };
   }, []);
 
@@ -444,7 +428,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
   };
 
 
-  // 1. DESPACHO AUTOMÁTICO VÍA API CON INTELIGENCIA ANTI-BLOQUEO (Rate Limiting y recuperación de cuota ~30 pedidos)
+  // 1. DESPACHO AUTOMÁTICO VÍA API 100% AUTÓNOMO EN EL VPS (No se detiene si el usuario sale de la web)
   const handleStartApiDispatch = async (overridePin?: string, onlyPending?: boolean) => {
     if (isDispatching) return;
 
@@ -471,297 +455,188 @@ export const ShalomRegisterModal: React.FC<Props> = ({
       setPickupCode(activePin);
     }
 
-    setPinErrorState(null);
-    setCooldownState(null);
-    skipCooldownRef.current = false;
-    cancelDispatchRef.current = false;
-    setIsDispatching(true);
-    setActiveTab('dispatching');
-
-    // Seleccionar filas a procesar (todas o únicamente las pendientes que no se emitieron)
     const rowsToProcess = onlyPending
       ? auditedRows.filter(r => !dispatchResults[r.pedido.id]?.success)
       : auditedRows;
 
+    if (rowsToProcess.length === 0) return;
+
+    for (const row of rowsToProcess) {
+      const rowPin = overridePin ? activePin : formatShalomPin(row.data.pickupCode || activePin);
+      if (rowPin.length !== 4) {
+        alert(`La clave de recojo para el pedido #${row.pedido.codigo_seguimiento} debe tener exactamente 4 dígitos.`);
+        return;
+      }
+    }
+
+    setPinErrorState(null);
+    setCooldownState(null);
+    setIsDispatching(true);
+    setActiveTab('dispatching');
     setCurrentBatchTotal(rowsToProcess.length);
     setProgressIndex(0);
+    setVpsStepText(`Enviando lote de ${rowsToProcess.length} paquetes al VPS...`);
 
     const auth = {
       email: tallerConfig.shalom_email || 'milagrosjanetamis@gmail.com',
       password: tallerConfig.shalom_password || '986398Mi$',
     };
+    const remitenteDoc = (tallerConfig.remitente_dni || tallerConfig.ruc_dni || '42020312').replace(/\D/g, '') || '42020312';
+    const remitenteTel = (tallerConfig.remitente_celular || tallerConfig.celular_taller || '927781412').replace(/\D/g, '') || '927781412';
 
-    // Mantener resultados previos si estamos reanudando
-    const resultsMap: Record<string, ShalomDispatchResult> = { ...dispatchResults };
-    const successfulIds: string[] = Object.keys(dispatchResults).filter(id => dispatchResults[id]?.success);
-
-    let ordersInCurrentBurst = 0;
-    let shouldHaltBatch = false;
-
-    for (let i = 0; i < rowsToProcess.length; i++) {
-      if (cancelDispatchRef.current || shouldHaltBatch) break;
-
-      const row = rowsToProcess[i];
-      setProgressIndex(i + 1);
-
-      // CRÍTICO: La clave que prevalece es de forma estricta la del recuadro
-      const rowPickupCode = overridePin
-        ? activePin
-        : formatShalomPin(row.data.pickupCode || activePin);
-
-      if (rowPickupCode.length !== 4) {
-        alert(`La clave de recojo para el pedido #${row.pedido.codigo_seguimiento} debe tener exactamente 4 dígitos.`);
-        setIsDispatching(false);
-        setActiveTab('audit');
-        return;
-      }
-
-      // =========================================================================
-      // INTELIGENCIA 1: PAUSA PREVENTIVA ANTI-BLOQUEO (Límite Shalom ~30 llamadas)
-      // "hantes de que me bote el que many calls, tiene que tomarse el tiempo"
-      // Cada 25 pedidos exitosos continuos en la ráfaga, enfriar la API 45s
-      // =========================================================================
-      if (ordersInCurrentBurst >= 25) {
-        console.log(`[SHALOM PROACTIVE PAUSE] Ráfaga de 25 alcanzada (${i}/${rowsToProcess.length}). Pausa preventiva de 45s.`);
-        await waitWithCountdown(45, 'preventive', {
-          orderCodigo: row.pedido.codigo_seguimiento,
-          orderIndex: i + 1,
-          pickupCodeUsed: rowPickupCode,
-        });
-        ordersInCurrentBurst = 0;
-      }
-
-      if (cancelDispatchRef.current) break;
-
-      const remitenteDoc = (tallerConfig.remitente_dni || tallerConfig.ruc_dni || '42020312').replace(/\D/g, '') || '42020312';
-      const remitenteTel = (tallerConfig.remitente_celular || tallerConfig.celular_taller || '927781412').replace(/\D/g, '') || '927781412';
-
-      const payload = {
+    const ordersPayload = rowsToProcess.map(row => {
+      const rowPin = overridePin ? activePin : formatShalomPin(row.data.pickupCode || activePin);
+      const isAereo = Boolean(row.data.aereo);
+      return {
         pedidoId: row.pedido.id,
         codigoSeguimiento: row.pedido.codigo_seguimiento,
-        pickup_code: rowPickupCode,
-        aereo: Boolean(row.data.aereo),
+        pickupCode: rowPin,
+        aereo: isAereo,
         destinyTerminalId: row.agencyDetails.terminalId,
         agencyCode: row.agencyDetails.code,
         agencyOfficialName: row.agencyDetails.officialDestination,
-        remitente: {
-          nombre: tallerConfig.nombre_taller || 'ENCOMI TALLER',
-          documento: remitenteDoc,
-          telefono: remitenteTel,
-          agenciaOrigen: origen,
-        },
-        destinatario: {
-          nombre: row.data.name,
-          documento: row.data.dni,
-          telefono: row.data.phone,
-          agenciaDestino: row.destino,
-          destinyTerminalId: row.agencyDetails.terminalId,
-          agencyCode: row.agencyDetails.code,
-          direccionFisica: row.pedido.destino_detalle,
-        },
-        paquete: {
-          descripcion: row.pedido.detalles_bordado || 'PRENDAS DE TEXTIL / ENCOMIENDA',
-          cantidadBultos: 1,
-          tipoEnvio: 'PAGADO' as const,
+        customerName: row.data.name,
+        customerPhone: row.data.phone,
+        customerDni: row.data.dni,
+        agencyName: row.destino,
+        currentDestinoDetalle: row.pedido.destino_detalle,
+        currentEstadoProduccion: row.pedido.estado_produccion,
+        currentEstadoEnvio: row.pedido.estado_envio,
+        usuarioId: row.pedido.usuario_id,
+        orderPayload: {
+          pickup_code: rowPin,
+          aereo: isAereo,
+          destiny_terminal_id: row.agencyDetails.terminalId,
+          destination_agency: row.agencyDetails.officialDestination,
+          destination_agency_code: row.agencyDetails.code,
+          destination_agency_full_name: row.agencyDetails.agencyName,
+          sender: {
+            name: tallerConfig.nombre_taller || 'ENCOMI TALLER',
+            document_number: remitenteDoc,
+            phone: remitenteTel,
+            origin_agency: origen,
+          },
+          receiver: {
+            name: row.data.name,
+            document_number: row.data.dni,
+            phone: row.data.phone,
+            destination_agency: row.agencyDetails.officialDestination,
+            destination_agency_code: row.agencyDetails.code,
+            destiny_terminal_id: row.agencyDetails.terminalId,
+            address: row.pedido.destino_detalle,
+          },
+          package: {
+            description: row.pedido.detalles_bordado || 'PRENDAS DE TEXTIL / ENCOMIENDA',
+            pieces: 1,
+            payment_type: 'PAGADO',
+            internal_code: row.pedido.codigo_seguimiento,
+          },
         },
       };
+    });
 
-      // =========================================================================
-      // INTELIGENCIA 2: REINTENTO REACTIVO AUTOMÁTICO EN RATE LIMIT
-      // "cuando hay ese bloqueo ... continuar desde el que no se pudo ultimo,
-      // SE INTELIGENTE Y RESPETA LA CLAVE SIN ERRORES"
-      // =========================================================================
-      let orderFinished = false;
-      let rateLimitAttempts = 0;
-      const maxRateLimitAttempts = 3;
+    const startRes = await vpsJobsService.startShalomRegisterJob({
+      empresaId: activeEmpresaId,
+      pickupCode: activePin,
+      auth,
+      orders: ordersPayload,
+    });
 
-      while (!orderFinished && rateLimitAttempts <= maxRateLimitAttempts) {
-        if (cancelDispatchRef.current || shouldHaltBatch) break;
+    if (!startRes.success || !startRes.jobId) {
+      alert(`⚠️ ${startRes.error || 'No se pudo iniciar el despacho en el VPS.'}`);
+      setIsDispatching(false);
+      setActiveTab('audit');
+      return;
+    }
 
-        // Rate Limiting seguro entre pedidos: 3.5s a 4.2s
-        if (i > 0 && rateLimitAttempts === 0) {
-          const delayMs = Math.floor(3500 + Math.random() * 700);
-          await new Promise(r => setTimeout(r, delayMs));
-        }
+    const jobId = startRes.jobId;
+    setActiveVpsJobId(jobId);
 
-        if (cancelDispatchRef.current) break;
+    // Mantener resultados previos si estamos reanudando solo pendientes
+    const baseResultsMap: Record<string, ShalomDispatchResult> = { ...dispatchResults };
 
+    const pollJob = async () => {
+      if (!isMountedRef.current) return;
+      const job = await vpsJobsService.getJob(jobId);
+      if (!isMountedRef.current) return;
+
+      if (!job) {
+        pollTimerRef.current = window.setTimeout(pollJob, 2000);
+        return;
+      }
+
+      setProgressIndex(Math.min(job.processed + (job.status === 'running' ? 1 : 0), job.total));
+      setVpsStepText(job.currentStepText || '');
+      setCooldownState(job.cooldown || null);
+      if (job.pinError) {
+        setPinErrorState(job.pinError);
+        setCustomPinInput(job.pinError.suggestedPin);
+      }
+
+      const mergedResults: Record<string, ShalomDispatchResult> = { ...baseResultsMap };
+      for (const [pedId, item] of Object.entries(job.results || {})) {
+        if (!item || item.status === 'pending' || item.status === 'processing') continue;
+        mergedResults[pedId] = {
+          pedidoId: item.pedidoId || pedId,
+          codigoSeguimiento: item.codigoSeguimiento,
+          success: Boolean(item.success),
+          oseId: item.oseId,
+          guideNumber: item.guideNumber,
+          trackingCode: item.trackingCode,
+          pickupCode: item.pickupCode,
+          aereo: item.aereo,
+          customerPhone: item.customerPhone,
+          customerName: item.customerName,
+          agencyName: item.agencyName,
+          agencyFullName: item.agencyFullName,
+          terminalId: item.terminalId,
+          errorMessage: item.errorMessage,
+          isRateLimit: item.isRateLimit,
+          retryAfterSeconds: item.retryAfterSeconds,
+        };
+      }
+      setDispatchResults(mergedResults);
+
+      if (job.status === 'running') {
+        pollTimerRef.current = window.setTimeout(pollJob, 1200);
+        return;
+      }
+
+      // Finalizó en el VPS
+      setIsDispatching(false);
+      setCooldownState(null);
+      setActiveTab('finished');
+      vpsJobsService.notifyUiRefresh();
+
+      const successfulIds = Object.keys(mergedResults).filter(id => mergedResults[id]?.success);
+      if (successfulIds.length > 0) {
+        saveUsedShalomPin(activePin);
         try {
-          const res = await ShalomApiService.registerOrder(payload, auth);
-          // RESPETO ABSOLUTO DE LA CLAVE DEL RECUADRO:
-          res.pickupCode = rowPickupCode;
-
-          const isRateLimit = Boolean(res.isRateLimit || isShalomRateLimitError(res.errorMessage));
-
-          if (res.success && (res.oseId || (res.guideNumber && !res.guideNumber.startsWith('SH-') && res.guideNumber !== 'S/G'))) {
-            if (!successfulIds.includes(row.pedido.id)) {
-              successfulIds.push(row.pedido.id);
-            }
-            resultsMap[row.pedido.id] = res;
-            ordersInCurrentBurst++;
-            orderFinished = true;
-            break;
-          }
-
-          // A) BLOQUEO POR RATE LIMIT / TOO MANY CALLS:
-          if (isRateLimit) {
-            rateLimitAttempts++;
-            if (rateLimitAttempts <= maxRateLimitAttempts) {
-              const waitSec = res.retryAfterSeconds || 55;
-              console.warn(`[SHALOM RATE LIMIT] Bloqueo detectado en orden #${row.pedido.codigo_seguimiento}. Pausando ${waitSec}s para reanudar automáticamente desde este mismo pedido con clave '${rowPickupCode}' (intento ${rateLimitAttempts}/${maxRateLimitAttempts}).`);
-              
-              await waitWithCountdown(waitSec, 'rate_limit', {
-                orderCodigo: row.pedido.codigo_seguimiento,
-                orderIndex: i + 1,
-                attempt: rateLimitAttempts,
-                maxAttempts: maxRateLimitAttempts,
-                pickupCodeUsed: rowPickupCode,
-              });
-
-              ordersInCurrentBurst = 0; // Reiniciar ráfaga tras la pausa
-              // Reintentar exactamente este mismo pedido en el siguiente ciclo while
-              continue;
-            } else {
-              // Si tras 3 pausas de 55s sigue bloqueado, registrar resultado y continuar
-              resultsMap[row.pedido.id] = res;
-              orderFinished = true;
-              break;
-            }
-          }
-
-          // B) ERROR GENUINO DE CLAVE (rechazada por Shalom por ser usada ayer - SOLO SI NO ES RATE LIMIT)
-          const errStr = String(typeof res.errorMessage === 'string' ? res.errorMessage : JSON.stringify(res.errorMessage || '')).toLowerCase();
-          const isPinError = !isRateLimit && (
-            errStr.includes('clave del d') ||
-            errStr.includes('clave de ayer') ||
-            errStr.includes('dia anterior') ||
-            errStr.includes('día anterior') ||
-            errStr.includes('reutilizar claves') ||
-            (errStr.includes('clave') && errStr.includes('inválid')) ||
-            (errStr.includes('pin') && errStr.includes('inválid'))
-          );
-
-          if (isPinError) {
-            const nextPin = getNextShalomPin(rowPickupCode);
-            setCustomPinInput(nextPin);
-            setPinErrorState({
-              oldPin: rowPickupCode,
-              suggestedPin: nextPin,
-              errorMessage: typeof res.errorMessage === 'string' ? res.errorMessage : 'Shalom Pro rechazó la clave indicada.',
-              failedOrderId: row.pedido.id,
-            });
-            console.warn(`[SHALOM PIN ERROR] Clave ${rowPickupCode} rechazada por Shalom. Deteniendo lote.`);
-            for (let j = i + 1; j < rowsToProcess.length; j++) {
-              const remRow = rowsToProcess[j];
-              resultsMap[remRow.pedido.id] = {
-                pedidoId: remRow.pedido.id,
-                codigoSeguimiento: remRow.pedido.codigo_seguimiento,
-                success: false,
-                errorMessage: `Shalom Pro no permitió la clave '${rowPickupCode}'. Cambia la clave para que prevalezca y reintenta.`,
-                customerPhone: remRow.data.phone,
-                customerName: remRow.data.name,
-                agencyName: remRow.destino,
-                pickupCode: rowPickupCode,
-              };
-            }
-            shouldHaltBatch = true;
-            orderFinished = true;
-            break;
-          }
-
-          // C) ERROR DE AUTENTICACIÓN / LOGIN
-          if (errStr.includes('autenticar') || errStr.includes('shalom_login_unavailable') || errStr.includes('credenciales') || errStr.includes('unauthorized')) {
-            console.warn('[SHALOM DISPATCH STOP] Deteniendo lote por fallo de autenticación en Shalom Pro.');
-            for (let j = i + 1; j < rowsToProcess.length; j++) {
-              const remRow = rowsToProcess[j];
-              resultsMap[remRow.pedido.id] = {
-                pedidoId: remRow.pedido.id,
-                codigoSeguimiento: remRow.pedido.codigo_seguimiento,
-                success: false,
-                errorMessage: 'Despacho detenido para proteger la cuenta: El servicio de inicio de sesión de Shalom Pro no está disponible o requiere reintentar en unos minutos.',
-                customerPhone: remRow.data.phone,
-                customerName: remRow.data.name,
-                agencyName: remRow.destino,
-                pickupCode: remRow.data.pickupCode || rowPickupCode,
-              };
-            }
-            shouldHaltBatch = true;
-            orderFinished = true;
-            break;
-          }
-
-          // D) OTRO ERROR ESPECÍFICO
-          resultsMap[row.pedido.id] = res;
-          orderFinished = true;
-          break;
-
-        } catch (err: any) {
-          const catchError = err.message || 'Error de conexión';
-          const isRateLimit = isShalomRateLimitError(catchError);
-
-          if (isRateLimit) {
-            rateLimitAttempts++;
-            if (rateLimitAttempts <= maxRateLimitAttempts) {
-              await waitWithCountdown(55, 'rate_limit', {
-                orderCodigo: row.pedido.codigo_seguimiento,
-                orderIndex: i + 1,
-                attempt: rateLimitAttempts,
-                maxAttempts: maxRateLimitAttempts,
-                pickupCodeUsed: rowPickupCode,
-              });
-              ordersInCurrentBurst = 0;
-              continue;
-            }
-          }
-
-          resultsMap[row.pedido.id] = {
-            pedidoId: row.pedido.id,
-            codigoSeguimiento: row.pedido.codigo_seguimiento,
-            success: false,
-            errorMessage: catchError,
-            customerPhone: row.data.phone,
-            customerName: row.data.name,
-            agencyName: row.destino,
-            pickupCode: rowPickupCode,
-          };
-          orderFinished = true;
-          break;
+          const successResults = successfulIds.map(id => {
+            const res = mergedResults[id];
+            const row = auditedRows.find(r => r.pedido.id === id);
+            const finalPin = overridePin || res?.pickupCode || row?.data.pickupCode || activePin;
+            return {
+              pedidoId: id,
+              oseId: res?.oseId ? String(res.oseId) : undefined,
+              guideNumber: res?.guideNumber,
+              pickupCode: finalPin,
+              dni: row?.data.dni,
+              phone: row?.data.phone,
+              name: row?.data.name,
+            };
+          });
+          await onRegistered(successResults);
+        } catch (err) {
+          console.warn('[ON REGISTERED WARN]', err);
         }
       }
+    };
 
-      setDispatchResults({ ...resultsMap });
-    }
-
-    // Fin del lote
-    setDispatchResults({ ...resultsMap });
-    setIsDispatching(false);
-    setActiveTab('finished');
-
-    if (successfulIds.length > 0) {
-      saveUsedShalomPin(activePin);
-      try {
-        const successResults = successfulIds.map(id => {
-          const res = resultsMap[id];
-          const row = auditedRows.find(r => r.pedido.id === id);
-          const finalPin = overridePin || res?.pickupCode || row?.data.pickupCode || activePin;
-          return {
-            pedidoId: id,
-            oseId: res?.oseId ? String(res.oseId) : undefined,
-            guideNumber: res?.guideNumber,
-            pickupCode: finalPin,
-            dni: row?.data.dni,
-            phone: row?.data.phone,
-            name: row?.data.name,
-          };
-        });
-        await onRegistered(successResults);
-      } catch (err) {
-        console.warn('[ON REGISTERED WARN]', err);
-      }
-    }
+    pollTimerRef.current = window.setTimeout(pollJob, 800);
   };
 
-  // 2. SINCRONIZACIÓN DE WHATSAPP: NOTIFICACIÓN DE PAQUETES EN CAMINO A AGENCIA SHALOM (SIN PDF AÚN)
+  // 2. SINCRONIZACIÓN DE WHATSAPP AUTÓNOMA EN VPS: NOTIFICACIÓN DE PAQUETES EN CAMINO A AGENCIA SHALOM
   const handleSyncWhatsApp = async () => {
     if (isSyncingWhatsApp) return;
     setIsSyncingWhatsApp(true);
@@ -770,6 +645,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
     const ordersToSync = successfulDispatches.map(res => {
       const row = auditedRows.find(r => r.pedido.id === res.pedidoId);
       return {
+        pedidoId: res.pedidoId,
         phone: res.customerPhone || '',
         customerName: res.customerName || 'Clienta',
         trackingCode: res.trackingCode || res.codigoSeguimiento,
@@ -781,29 +657,43 @@ export const ShalomRegisterModal: React.FC<Props> = ({
     });
 
     const targetSubInstance = tallerConfig?.copilot_sub_instance || 'tenant_Comikids';
-    let notifiedTotal = 0;
 
     try {
-      for (let i = 0; i < ordersToSync.length; i++) {
-        if (i > 0) {
-          const antiBanDelay = Math.floor(Math.random() * 1200) + 2500;
-          await new Promise(r => setTimeout(r, antiBanDelay));
-        }
-        const syncRes = await ShalomApiService.syncDispatchedWhatsApp([ordersToSync[i]], pickupCode, targetSubInstance);
-        if (!syncRes.success) {
-          alert(`⚠️ ${syncRes.error || 'Error enviando notificación por WhatsApp.'}`);
-          break;
-        }
-        notifiedTotal += (syncRes.notifiedCount || 1);
-        setWhatsAppSyncCount(notifiedTotal);
+      const startRes = await vpsJobsService.startWhatsAppDispatchNotifyJob({
+        empresaId: activeEmpresaId,
+        subInstance: targetSubInstance,
+        pickupCode,
+        orders: ordersToSync,
+      });
+
+      if (!startRes.success || !startRes.jobId) {
+        alert(`⚠️ ${startRes.error || 'Error enviando notificación por WhatsApp.'}`);
+        setIsSyncingWhatsApp(false);
+        return;
       }
-      if (notifiedTotal > 0) {
-        setWhatsAppSyncDone(true);
-      }
+
+      const jobId = startRes.jobId;
+      const pollWa = async () => {
+        if (!isMountedRef.current) return;
+        const job = await vpsJobsService.getJob(jobId);
+        if (!isMountedRef.current) return;
+        if (!job) {
+          pollTimerRef.current = window.setTimeout(pollWa, 1500);
+          return;
+        }
+        setWhatsAppSyncCount(job.succeeded);
+        if (job.status === 'running') {
+          pollTimerRef.current = window.setTimeout(pollWa, 1200);
+          return;
+        }
+        setIsSyncingWhatsApp(false);
+        if (job.succeeded > 0) setWhatsAppSyncDone(true);
+        vpsJobsService.notifyUiRefresh();
+      };
+      pollTimerRef.current = window.setTimeout(pollWa, 1000);
     } catch (err: any) {
       console.error('[WHATSAPP DISPATCH ERROR]', err);
       alert(`⚠️ Error de conexión al enviar WhatsApp: ${err?.message || 'Error desconocido'}`);
-    } finally {
       setIsSyncingWhatsApp(false);
     }
   };
@@ -1274,7 +1164,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => { skipCooldownRef.current = true; }}
+                    onClick={() => { if (activeVpsJobId) vpsJobsService.skipCooldown(activeVpsJobId); }}
                     className="px-3.5 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 font-bold text-xs border border-amber-500/40 transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
                   >
                     <span>⏩ Omitir espera y continuar ya</span>
@@ -1290,14 +1180,14 @@ export const ShalomRegisterModal: React.FC<Props> = ({
               </div>
             )}
 
-            <div className="text-center space-y-1">
-              <h4 className="text-base font-bold text-white">Despachando pedidos en Shalom Pro API...</h4>
+            <div className="text-center space-y-1.5">
+              <h4 className="text-base font-bold text-white">Despachando pedidos en Shalom Pro API (VPS)...</h4>
               <p className="text-xs text-cyan-300">
-                Procesando orden {progressIndex} de {currentBatchTotal || totalCount}
+                {vpsStepText || `Procesando orden ${progressIndex} de ${currentBatchTotal || totalCount}`}
               </p>
-              <div className="pt-1">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300 bg-emerald-950/70 px-2.5 py-1 rounded-full border border-emerald-500/40 font-semibold shadow-inner">
-                  🛡️ Intervalo dinámico antibloqueo activo (3.5s – 4.2s por paquete)
+              <div className="pt-1 flex flex-col items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300 bg-emerald-950/70 px-3 py-1 rounded-full border border-emerald-500/40 font-semibold shadow-inner">
+                  ☁️ Corriendo en el VPS · puedes cerrar o salir de la web y continuará solo
                 </span>
               </div>
             </div>
@@ -1307,6 +1197,25 @@ export const ShalomRegisterModal: React.FC<Props> = ({
                 className="bg-cyan-400 h-full transition-all duration-300 ease-out"
                 style={{ width: `${(progressIndex / (currentBatchTotal || totalCount)) * 100}%` }}
               />
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 font-bold text-xs border border-white/15 transition-all cursor-pointer"
+              >
+                Seguir en segundo plano (cerrar ventana)
+              </button>
+              {activeVpsJobId && (
+                <button
+                  type="button"
+                  onClick={() => vpsJobsService.cancelJob(activeVpsJobId)}
+                  className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold text-xs border border-rose-500/30 transition-all cursor-pointer"
+                >
+                  Detener lote
+                </button>
+              )}
             </div>
           </div>
         )}

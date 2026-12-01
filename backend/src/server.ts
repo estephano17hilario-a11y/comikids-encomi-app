@@ -8,6 +8,7 @@ import { tenantRoutes } from './routes/tenant.routes.js';
 import { shalomRoutes } from './routes/shalom.routes.js';
 import { dniRoutes } from './routes/dni.routes.js';
 import { aiRoutes } from './routes/ai.routes.js';
+import { jobsRoutes } from './routes/jobs.routes.js';
 import { ingestionWorker } from './workers/ingestion.worker.js';
 import { copilotWorker } from './workers/copilot.worker.js';
 import { redisClient } from './config/redis.js';
@@ -66,6 +67,7 @@ async function start() {
     await app.register(shalomRoutes);
     await app.register(dniRoutes);
     await app.register(aiRoutes);
+    await app.register(jobsRoutes);
 
 
     // 3. Iniciar Servidor HTTP

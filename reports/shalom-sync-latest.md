@@ -1,8 +1,8 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** lunes, 30 de noviembre de 2026, 6:04:14 p. m.
+- **Fecha (Hora Perú):** miércoles, 2 de diciembre de 2026, 2:29:48 a. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 8.2s
+- **Duración:** 8.3s
 - **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
@@ -11,37 +11,35 @@
 | Métrica | Cantidad |
 |---|---:|
 | 📡 Total registros devueltos por API Shalom | **572** |
-| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **504** |
+| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **505** |
 | 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **0** |
 | 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **30** |
-| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **41** |
+| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **40** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **0** |
-| 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
+| 🌟 Agencias reactivadas / recién habilitadas | **1** |
+| 🏷️ Cambios de nombre / sucursal / nomenclatura | **1** |
 | 🔤 Cambios de código / abreviatura | **0** |
-| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **2** |
-| 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **2** |
+| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
+| 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
 
-## 📍 5. Cambios de Dirección / Saneamiento (2)
+## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
 
-| ID | Código | Agencia | Dirección Anterior | Dirección Nueva |
+| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
 |---:|---|---|---|---|
-| 251 | `PACAN` | LA LIBERTAD / CHEPEN / PACANGA / PACANGUILLA | CARRETERA PANAMERICANA # 835 - URB. PACANGUILLA - DISTRITO PACANGA, REFERENCIA: EN LA MISMA PANAMERICANA | CARRETERA PANAMERICANA N.° 1049 URB. PACANGUILLA. REF. A UNA CDRA. DEL ESTABLECIMIENTO DE SALUD PACANGUILLA. |
-| 594 | `AVJSQNS` | LORETO / MAYNAS / IQUITOS SAN JUAN BAUTISTA / AV JOSE A. QUIÑONES | AV. JOSÉ ABELARDO QUIÑONES # 2475 SAN JUAN BAUTISTA - MAYNAS - LORETO, REF. FRENTE A LA UNIVERSIDAD CIENTÍFICA DEL PERÚ (UCP) | CALLE MIRAFLORES 3, AP COMUNIDAD CAMP. REF. CALLE MIRAFLORES CON AV. JOSÉ ABELARDO QUIÑONES AL COSTADO DE LA DISCOTECA KALI. |
+| 747 | `HRZPRA` | ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA | ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR) | AV. CENTENARIO N°2371 – BARRIO PALMIRA, REF. AL COSTADO DE VENTA DE COMIDAS PLAZA NORTE |
 
-## 🗺️ 6. Cambios de Ubicación / Ubigeo / Coordenadas (2)
+## 🏷️ 3. Cambios de Nombre / Sucursal / Nomenclatura (1)
 
-| ID | Código | Agencia | Detalle del Cambio |
+| ID | Código | Nombre Anterior (BD) | Nombre Nuevo (API Shalom) |
 |---:|---|---|---|
-| 251 | `PACAN` | LA LIBERTAD / CHEPEN / PACANGA / PACANGUILLA | GPS: (-7.154513, -79.446302) → (-7.1531574014463, -79.448057617721) |
-| 594 | `AVJSQNS` | LORETO / MAYNAS / IQUITOS SAN JUAN BAUTISTA / AV JOSE A. QUIÑONES | GPS: (-3.7704160308984, -73.281970858895) → (-3.7747947550776, -73.287303987268) |
+| 747 | `HRZPRA` | ~~ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR)~~ | **ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA** |
 
-## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (12)
+## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (11)
 
 > Estas sedes existen en la API de Shalom pero aún tienen `habilitado: false`. En cuanto Shalom las habilite, el cron diario de las **5:00 AM** las activará automáticamente.
 
@@ -56,7 +54,6 @@
 | 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR) | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
 | 745 | `MOCHMI` | LAMBAYEQUE / LAMBAYEQUE / MOCHUMI / MOCHUMI | CALLE SAN MARTIN N°448, REF. ALTURA DE LA COMISARIA DE MOCHUMI |
 | 746 | `MCICA` | LA LIBERTAD / TRUJILLO / EL PORVENIR / AV MANCO INCA | CALLE MANCO INCA 0522 PP .JJ, REF. CRUCE CON AV. PUMACAHUA Y A 1 CDRA. DE SEDALIB |
-| 747 | `HRZPRA` | ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR) | AV. CENTENARIO N°2371 – BARRIO PALMIRA, REF. AL COSTADO DE VENTA DE COMIDAS PLAZA NORTE |
 | 751 | `AVJSGZ` | CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA (POR DEFINIR) | AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA |
 | 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA |
 

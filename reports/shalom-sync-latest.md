@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** miércoles, 2 de diciembre de 2026, 2:29:48 a. m.
+- **Fecha (Hora Perú):** jueves, 3 de diciembre de 2026, 7:14:04 a. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 8.3s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
+- **Duración:** 9.5s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -16,8 +16,8 @@
 | 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **30** |
 | 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **40** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **1** |
-| 🏷️ Cambios de nombre / sucursal / nomenclatura | **1** |
+| 🌟 Agencias reactivadas / recién habilitadas | **0** |
+| 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
 | 🔤 Cambios de código / abreviatura | **0** |
 | 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
@@ -26,18 +26,6 @@
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
-
-## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
-
-| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
-|---:|---|---|---|---|
-| 747 | `HRZPRA` | ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA | ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR) | AV. CENTENARIO N°2371 – BARRIO PALMIRA, REF. AL COSTADO DE VENTA DE COMIDAS PLAZA NORTE |
-
-## 🏷️ 3. Cambios de Nombre / Sucursal / Nomenclatura (1)
-
-| ID | Código | Nombre Anterior (BD) | Nombre Nuevo (API Shalom) |
-|---:|---|---|---|
-| 747 | `HRZPRA` | ~~ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR)~~ | **ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA** |
 
 ## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (11)
 

@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-02T07:29:48.266Z",
+  "timestamp": "2026-12-03T12:14:04.764Z",
   "dryRun": false,
-  "durationSec": 8.3,
-  "hasChanges": true,
-  "totalChangesCount": 2,
+  "durationSec": 9.5,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 505,
     "soloOrigenNoRecibe": 0,
     "disabledReal": 30,
     "hiddenInternalOrQa": 40,
-    "dbUpserted": 1,
+    "dbUpserted": 0,
     "staticCatalogCount": 536,
     "canonicalDestinations": 505
   },
@@ -24,23 +24,8 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [
-      {
-        "id": 747,
-        "code": "HRZPRA",
-        "name": "ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA",
-        "previousName": "ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR)",
-        "address": "AV. CENTENARIO N°2371 – BARRIO PALMIRA, REF. AL COSTADO DE VENTA DE COMIDAS PLAZA NORTE"
-      }
-    ],
-    "renamed": [
-      {
-        "id": 747,
-        "code": "HRZPRA",
-        "oldName": "ANCASH / HUARAZ / INDEPENDENCIA / HUARAZ PALMIRA (POR DEFINIR)",
-        "newName": "ANCASH / HUARAZ / INDEPENDENCIA / PALMIRA"
-      }
-    ],
+    "reactivated": [],
+    "renamed": [],
     "codeChanged": [],
     "addressChanged": [],
     "locationChanged": [],

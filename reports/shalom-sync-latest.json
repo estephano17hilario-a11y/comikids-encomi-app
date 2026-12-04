@@ -1,18 +1,18 @@
 {
-  "timestamp": "2026-12-03T12:14:04.764Z",
+  "timestamp": "2026-12-04T18:38:15.884Z",
   "dryRun": false,
-  "durationSec": 9.5,
+  "durationSec": 7.3,
   "hasChanges": false,
   "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
-    "activeValid": 505,
+    "activeValid": 507,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 30,
+    "disabledReal": 28,
     "hiddenInternalOrQa": 40,
     "dbUpserted": 0,
     "staticCatalogCount": 536,
-    "canonicalDestinations": 505
+    "canonicalDestinations": 507
   },
   "crossVerification": {
     "ok": false,
@@ -40,12 +40,6 @@
     "warnings": []
   },
   "upcomingOrDisabledSummary": [
-    {
-      "id": 728,
-      "code": "AVFRL",
-      "name": "LIMA / LIMA / SANTA ANITA / AV EL FERROCARRIL STA ANITA",
-      "address": "AV. EL FERROCARRIL 530 COOPERATIVA. LOS CHANCAS DE ANDAHUAYLAS MZ. F1 LT. 06, REF. CRUCE CON AV. RUISEÑORES"
-    },
     {
       "id": 733,
       "code": "CPNG",
@@ -81,12 +75,6 @@
       "code": "PLH",
       "name": "JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR)",
       "address": "AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN"
-    },
-    {
-      "id": 745,
-      "code": "MOCHMI",
-      "name": "LAMBAYEQUE / LAMBAYEQUE / MOCHUMI / MOCHUMI",
-      "address": "CALLE SAN MARTIN N°448, REF. ALTURA DE LA COMISARIA DE MOCHUMI"
     },
     {
       "id": 746,

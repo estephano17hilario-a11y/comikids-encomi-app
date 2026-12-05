@@ -1,5 +1,22 @@
 [
   {
+    "timestamp": "2026-12-05T18:35:23.933Z",
+    "hasChanges": true,
+    "totalChangesCount": 2,
+    "activeValid": 507,
+    "newCount": 0,
+    "reactivatedCount": 0,
+    "renamedCount": 0,
+    "codeChangedCount": 0,
+    "addressChangedCount": 0,
+    "locationChangedCount": 0,
+    "scheduleOrPhoneCount": 2,
+    "deactivatedRealCount": 0,
+    "deactivatedInternalOrQaCount": 0,
+    "ordersUpdatedCount": 0,
+    "ordersWarningsCount": 0
+  },
+  {
     "timestamp": "2026-12-04T18:38:15.884Z",
     "hasChanges": false,
     "totalChangesCount": 0,

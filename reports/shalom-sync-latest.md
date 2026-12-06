@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** sábado, 5 de diciembre de 2026, 1:35:23 p. m.
+- **Fecha (Hora Perú):** domingo, 6 de diciembre de 2026, 1:27:51 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 7.6s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
+- **Duración:** 6.8s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -21,18 +21,11 @@
 | 🔤 Cambios de código / abreviatura | **0** |
 | 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
-| 🕐 Cambios de horario o teléfono | **2** |
+| 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
-
-## 🕐 7. Cambios de Horario / Teléfono (2)
-
-| ID | Código | Agencia | Detalle |
-|---:|---|---|---|
-| 50 | `CHO` | CAJAMARCA / CHOTA / CHOTA / CHOTA | Horario: "LUNES A VIERNES - 8AM A 8PM" → "LUNES A VIERNES - 8:00 AM A 8:00 PM" |
-| 2 | `BAM` | CAJAMARCA / HUALGAYOC / BAMBAMARCA / BAMBAMARCA | Horario: "LUNES A VIERNES - 8AM A 8PM" → "LUNES A VIERNES - 8:00 AM A 8:00 PM" |
 
 ## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (9)
 

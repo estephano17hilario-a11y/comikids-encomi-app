@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-05T18:35:23.933Z",
+  "timestamp": "2026-12-06T18:27:51.674Z",
   "dryRun": false,
-  "durationSec": 7.6,
-  "hasChanges": true,
-  "totalChangesCount": 2,
+  "durationSec": 6.8,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 507,
     "soloOrigenNoRecibe": 0,
     "disabledReal": 28,
     "hiddenInternalOrQa": 40,
-    "dbUpserted": 2,
+    "dbUpserted": 0,
     "staticCatalogCount": 536,
     "canonicalDestinations": 507
   },
@@ -29,20 +29,7 @@
     "codeChanged": [],
     "addressChanged": [],
     "locationChanged": [],
-    "scheduleOrPhoneChanged": [
-      {
-        "id": 50,
-        "code": "CHO",
-        "name": "CAJAMARCA / CHOTA / CHOTA / CHOTA",
-        "details": "Horario: \"LUNES A VIERNES - 8AM A 8PM\" → \"LUNES A VIERNES - 8:00 AM A 8:00 PM\""
-      },
-      {
-        "id": 2,
-        "code": "BAM",
-        "name": "CAJAMARCA / HUALGAYOC / BAMBAMARCA / BAMBAMARCA",
-        "details": "Horario: \"LUNES A VIERNES - 8AM A 8PM\" → \"LUNES A VIERNES - 8:00 AM A 8:00 PM\""
-      }
-    ],
+    "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
     "deactivatedInternalOrQa": [],
     "sanitizedCount": 0,

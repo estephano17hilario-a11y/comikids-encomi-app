@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** domingo, 6 de diciembre de 2026, 1:27:51 p. m.
+- **Fecha (Hora Perú):** lunes, 7 de diciembre de 2026, 6:30:16 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 6.8s
-- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
+- **Duración:** 6s
+- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -11,15 +11,15 @@
 | Métrica | Cantidad |
 |---|---:|
 | 📡 Total registros devueltos por API Shalom | **572** |
-| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **507** |
+| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **508** |
 | 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **0** |
 | 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **28** |
-| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **40** |
+| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **39** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **0** |
-| 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
+| 🌟 Agencias reactivadas / recién habilitadas | **1** |
+| 🏷️ Cambios de nombre / sucursal / nomenclatura | **1** |
 | 🔤 Cambios de código / abreviatura | **0** |
-| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
+| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **1** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
@@ -27,7 +27,25 @@
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
 
-## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (9)
+## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
+
+| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
+|---:|---|---|---|---|
+| 741 | `CLSY` | CUSCO / CUSCO / CUSCO / COLLASUYO | CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR) | FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO. |
+
+## 🏷️ 3. Cambios de Nombre / Sucursal / Nomenclatura (1)
+
+| ID | Código | Nombre Anterior (BD) | Nombre Nuevo (API Shalom) |
+|---:|---|---|---|
+| 741 | `CLSY` | ~~CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)~~ | **CUSCO / CUSCO / CUSCO / COLLASUYO** |
+
+## 📍 5. Cambios de Dirección / Saneamiento (1)
+
+| ID | Código | Agencia | Dirección Anterior | Dirección Nueva |
+|---:|---|---|---|---|
+| 741 | `CLSY` | CUSCO / CUSCO / CUSCO / COLLASUYO | URB. UCCHULLO O. 12 A, REF. POR DEFINIR | FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO. |
+
+## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (8)
 
 > Estas sedes existen en la API de Shalom pero aún tienen `habilitado: false`. En cuanto Shalom las habilite, el cron diario de las **5:00 AM** las activará automáticamente.
 
@@ -37,7 +55,6 @@
 | 735 | `CSCANT` | LAMBAYEQUE / CHICLAYO / LA VICTORIA / CHOSICA DEL NORTE CO | MZ. 1 LOTE 1C-2 URB. LOTIZACION CHOSICA DEL NORTE, REF. A MEDIA CDRA. DE LA INTERSECCIÓN CON CALLE SAN MARTIN / A UNOS MTS. DE ALBORADA EVENTOS Y RECEPCIONES |
 | 737 | `HCSMT` | LIMA / HUAURA / HUACHO / HUACHO SAN MARTÍN CO (POR DEFINIR) | PROLONGACION SAN MARTIN 1087, REF. AL FRENTE DE LA PAZULEA VICTOR RAUL HAYA DE LA TORRE |
 | 739 | `PBA` | LAMBAYEQUE / CHICLAYO / PIMENTEL / PIMENTEL (POR DEFINIR) | CALLE . JUAN VELASCO ALVARADO N° 472 , PIMENTEL - CHICLAYO - LAMBAYEQUE. REFERENCIAS: INTERSECCIÓN CON LA CALLE CIRO ALEGRIA. / A UNAS CUADRAS DEL CENTRO DE SALUD "PIMENTEL". |
-| 741 | `CLSY` | CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR) | URB. UCCHULLO O. 12 A, REF. POR DEFINIR |
 | 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR) | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
 | 746 | `MCICA` | LA LIBERTAD / TRUJILLO / EL PORVENIR / AV MANCO INCA | CALLE MANCO INCA 0522 PP .JJ, REF. CRUCE CON AV. PUMACAHUA Y A 1 CDRA. DE SEDALIB |
 | 751 | `AVJSGZ` | CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA (POR DEFINIR) | AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA |

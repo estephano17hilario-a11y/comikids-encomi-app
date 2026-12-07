@@ -1,18 +1,18 @@
 {
-  "timestamp": "2026-12-06T18:27:51.674Z",
+  "timestamp": "2026-12-07T23:30:16.616Z",
   "dryRun": false,
-  "durationSec": 6.8,
-  "hasChanges": false,
-  "totalChangesCount": 0,
+  "durationSec": 6,
+  "hasChanges": true,
+  "totalChangesCount": 3,
   "totals": {
     "apiTotal": 572,
-    "activeValid": 507,
+    "activeValid": 508,
     "soloOrigenNoRecibe": 0,
     "disabledReal": 28,
-    "hiddenInternalOrQa": 40,
-    "dbUpserted": 0,
-    "staticCatalogCount": 536,
-    "canonicalDestinations": 507
+    "hiddenInternalOrQa": 39,
+    "dbUpserted": 1,
+    "staticCatalogCount": 537,
+    "canonicalDestinations": 508
   },
   "crossVerification": {
     "ok": false,
@@ -24,10 +24,33 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [],
-    "renamed": [],
+    "reactivated": [
+      {
+        "id": 741,
+        "code": "CLSY",
+        "name": "CUSCO / CUSCO / CUSCO / COLLASUYO",
+        "previousName": "CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)",
+        "address": "FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO."
+      }
+    ],
+    "renamed": [
+      {
+        "id": 741,
+        "code": "CLSY",
+        "oldName": "CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)",
+        "newName": "CUSCO / CUSCO / CUSCO / COLLASUYO"
+      }
+    ],
     "codeChanged": [],
-    "addressChanged": [],
+    "addressChanged": [
+      {
+        "id": 741,
+        "code": "CLSY",
+        "name": "CUSCO / CUSCO / CUSCO / COLLASUYO",
+        "oldAddress": "URB. UCCHULLO O. 12 A, REF. POR DEFINIR",
+        "newAddress": "FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO."
+      }
+    ],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
@@ -63,12 +86,6 @@
       "code": "PBA",
       "name": "LAMBAYEQUE / CHICLAYO / PIMENTEL / PIMENTEL (POR DEFINIR)",
       "address": "CALLE . JUAN VELASCO ALVARADO N° 472 , PIMENTEL - CHICLAYO - LAMBAYEQUE. REFERENCIAS: INTERSECCIÓN CON LA CALLE CIRO ALEGRIA. / A UNAS CUADRAS DEL CENTRO DE SALUD \"PIMENTEL\"."
-    },
-    {
-      "id": 741,
-      "code": "CLSY",
-      "name": "CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)",
-      "address": "URB. UCCHULLO O. 12 A, REF. POR DEFINIR"
     },
     {
       "id": 743,

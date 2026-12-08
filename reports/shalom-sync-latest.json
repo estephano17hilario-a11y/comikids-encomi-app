@@ -1,18 +1,18 @@
 {
-  "timestamp": "2026-12-07T23:30:16.616Z",
+  "timestamp": "2026-12-08T21:41:04.873Z",
   "dryRun": false,
-  "durationSec": 6,
+  "durationSec": 9,
   "hasChanges": true,
   "totalChangesCount": 3,
   "totals": {
     "apiTotal": 572,
-    "activeValid": 508,
+    "activeValid": 509,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 28,
-    "hiddenInternalOrQa": 39,
-    "dbUpserted": 1,
+    "disabledReal": 29,
+    "hiddenInternalOrQa": 37,
+    "dbUpserted": 5,
     "staticCatalogCount": 537,
-    "canonicalDestinations": 508
+    "canonicalDestinations": 509
   },
   "crossVerification": {
     "ok": false,
@@ -26,31 +26,29 @@
     "newAgencies": [],
     "reactivated": [
       {
-        "id": 741,
-        "code": "CLSY",
-        "name": "CUSCO / CUSCO / CUSCO / COLLASUYO",
-        "previousName": "CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)",
-        "address": "FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO."
+        "id": 240,
+        "code": "PRO.SJL",
+        "name": "LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES",
+        "previousName": "LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES",
+        "address": "AV. PRÓCERES DE LA INDEPENDENCIA NRO. 1295 - 1299 REFERENCIA: AL COSTADO DEL BANCO DE LA NACIÓN DE AV. LOS TUSILAGOS OESTE"
       }
     ],
     "renamed": [
       {
-        "id": 741,
-        "code": "CLSY",
-        "oldName": "CUSCO / CUSCO / CUSCO / COLLASUYO (POR DEFINIR)",
-        "newName": "CUSCO / CUSCO / CUSCO / COLLASUYO"
+        "id": 373,
+        "code": "bcll",
+        "oldName": "CALLAO / CALLAO / BELLAVISTA / BELLAVISTA CALLAO",
+        "newName": "CALLAO / CALLAO / BELLAVISTA / AV. FAUCETT BELLAVISTA"
+      },
+      {
+        "id": 362,
+        "code": "BSA",
+        "oldName": "PIURA / SULLANA / BELLAVISTA / BELLAVISTA SULLANA",
+        "newName": "PIURA / SULLANA / BELLAVISTA / SULLANA BELLAVISTA"
       }
     ],
     "codeChanged": [],
-    "addressChanged": [
-      {
-        "id": 741,
-        "code": "CLSY",
-        "name": "CUSCO / CUSCO / CUSCO / COLLASUYO",
-        "oldAddress": "URB. UCCHULLO O. 12 A, REF. POR DEFINIR",
-        "newAddress": "FRACCIÓN A, MZ. O - LT. 12. URB. UCCHULLO. REF. INGRESA POR LA AV. UNIVERSITARIA Y AVANZA UNA CDRA. DESDE LA PUERTA N.° 6 DE LA UNSAAC, EN DIRECCIÓN A LA AV. COLLASUYO."
-      }
-    ],
+    "addressChanged": [],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
@@ -66,7 +64,7 @@
     {
       "id": 733,
       "code": "CPNG",
-      "name": "LIMA / LIMA / LURIGANCHO / CARAPONGO - LURIGANCHO (POR DEFINIR)",
+      "name": "LIMA / LIMA / LURIGANCHO / CARAPONGO",
       "address": "AV. 24 DE SETIEMBRE MZ. A SUB LT. 9-A2 ASOC. NUEVO HORIZONTE, REF. A MEDIA CDRA. DEL CENTRO COMERCIAL MANTARO, FRENTE AL GRIFO PETROAMERICA"
     },
     {
@@ -102,7 +100,7 @@
     {
       "id": 751,
       "code": "AVJSGZ",
-      "name": "CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA (POR DEFINIR)",
+      "name": "CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA",
       "address": "AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA"
     },
     {

@@ -4,7 +4,12 @@ import { Pedido, TallerConfig } from '../../types/database.types';
 import { downloadShalomExcel, extractShalomDni, extractShalomPhone, extractShalomOrigen } from '../../utils/shalomExcelExporter';
 import { resolveShalomAgencyDetails, isShalomOrderAereo } from '../../utils/shalomAgencyResolver';
 import { ShalomTransportSwitch, ShalomModalidad } from '../common/ShalomTransportSwitch';
-import { ShalomApiService, ShalomDispatchResult } from '../../services/shalomApiService';
+import {
+  ShalomApiService,
+  ShalomDispatchResult,
+  SHALOM_DECLARACION_JURADA_OPTIONS,
+  ShalomDeclaracionJuradaCode,
+} from '../../services/shalomApiService';
 import { vpsJobsService } from '../../services/vpsJobsService';
 import { getApiBaseUrl } from '../../config/api';
 import { validateShalomPin, formatShalomPin, getDailyShalomPin, getNextShalomPin, saveUsedShalomPin, getLastUsedShalomPinInfo } from '../../utils/formatters';
@@ -59,6 +64,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
   // Estado de edición de datos por pedido
   const [editedData, setEditedData] = useState<Record<string, { dni: string; phone: string; name: string; pickupCode?: string; aereo?: boolean }>>({});
   const [batchModalidad, setBatchModalidad] = useState<ShalomModalidad>('terrestre');
+  const [declaracionJurada, setDeclaracionJurada] = useState<ShalomDeclaracionJuradaCode>('ropa');
   const [activeTab, setActiveTab] = useState<'audit' | 'dispatching' | 'finished'>('audit');
   
   // Estados de despacho
@@ -343,6 +349,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
       codigoSeguimiento: row.pedido.codigo_seguimiento,
       pickup_code: rowPickupCode,
       aereo: Boolean(row.data.aereo),
+      declaracion_jurada: declaracionJurada,
       destinyTerminalId: row.agencyDetails.terminalId,
       agencyCode: row.agencyDetails.code,
       agencyOfficialName: row.agencyDetails.officialDestination,
@@ -506,6 +513,7 @@ export const ShalomRegisterModal: React.FC<Props> = ({
         orderPayload: {
           pickup_code: rowPin,
           aereo: isAereo,
+          declaracion_jurada: declaracionJurada,
           destiny_terminal_id: row.agencyDetails.terminalId,
           destination_agency: row.agencyDetails.officialDestination,
           destination_agency_code: row.agencyDetails.code,
@@ -892,11 +900,31 @@ export const ShalomRegisterModal: React.FC<Props> = ({
 
             {/* Switch Global de Modalidad Shalom: Terrestre (Predeterminado) vs Aéreo */}
             {!isShalomExcelMode && (
-              <ShalomTransportSwitch
-                value={batchModalidad}
-                onChange={handleBatchModalidadChange}
-                label="Modalidad del lote Shalom (puedes cambiar también por pedido)"
-              />
+              <div className="space-y-2.5">
+                <ShalomTransportSwitch
+                  value={batchModalidad}
+                  onChange={handleBatchModalidadChange}
+                  label="Modalidad del lote Shalom (puedes cambiar también por pedido)"
+                />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/70 border border-white/10">
+                  <label htmlFor="shalom-dj-select" className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                    <span>📄</span>
+                    <span>Declaración jurada Shalom:</span>
+                  </label>
+                  <select
+                    id="shalom-dj-select"
+                    value={declaracionJurada}
+                    onChange={e => setDeclaracionJurada(e.target.value as ShalomDeclaracionJuradaCode)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-xs font-bold text-cyan-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
+                  >
+                    {SHALOM_DECLARACION_JURADA_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             )}
 
             {/* Aviso Preventivo Anticolisión de Clave de Ayer */}

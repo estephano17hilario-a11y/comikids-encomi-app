@@ -376,11 +376,6 @@ export const QuickOrderModal: React.FC<Props> = ({ onClose }) => {
 
           {selectedMethod?.tipo_formulario === 'shalom' ? (
             <div className="space-y-2.5 bg-slate-950 p-3 rounded-2xl border border-cyan-500/30">
-              <ShalomTransportSwitch
-                value={shalomModalidad}
-                onChange={setShalomModalidad}
-              />
-
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300">
                   Agencia Shalom (Total: 546 sedes)
@@ -419,7 +414,10 @@ export const QuickOrderModal: React.FC<Props> = ({ onClose }) => {
                         key={a.id}
                         type="button"
                         disabled={status.isDeletedRecently}
-                        onClick={() => setSelectedAgencyId(a.id)}
+                        onClick={() => {
+                          setSelectedAgencyId(a.id);
+                          if (a.aereo_habilitado !== true) setShalomModalidad('terrestre');
+                        }}
                         className={`w-full text-left p-2 rounded-lg text-[11px] transition-all cursor-pointer ${
                           status.isDeletedRecently
                             ? 'opacity-60 cursor-not-allowed bg-rose-950/20 border border-rose-500/30'
@@ -469,6 +467,26 @@ export const QuickOrderModal: React.FC<Props> = ({ onClose }) => {
                     </div>
                     {sel.horario && <p className="text-slate-400 text-[10px]">⏰ {sel.horario}</p>}
                   </div>
+                );
+              })()}
+
+              {/* Switch inteligente Terrestre/Aéreo debajo de la agencia */}
+              {(() => {
+                const sel = shalomAgenciesList.find(a => String(a.id) === String(selectedAgencyId));
+                const supportsAereo = Boolean(sel?.aereo_habilitado === true);
+                return (
+                  <ShalomTransportSwitch
+                    value={supportsAereo ? shalomModalidad : 'terrestre'}
+                    onChange={next => {
+                      if (!sel) return;
+                      if (next === 'aereo' && !supportsAereo) return;
+                      setShalomModalidad(next);
+                    }}
+                    disabled={!sel}
+                    disabledReason="Primero selecciona una agencia Shalom arriba."
+                    aereoAllowed={sel ? supportsAereo : false}
+                    terrestreOnlyNote="Esta agencia solo admite envío terrestre."
+                  />
                 );
               })()}
             </div>

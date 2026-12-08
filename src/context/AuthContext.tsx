@@ -140,10 +140,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+    try {
+      if (currentUser) {
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+    } catch {
+      // Si localStorage estaba lleno por caché vieja, liberar cachés pesadas y reintentar guardar sesión
+      try {
+        localStorage.removeItem('incomi_orders_v2');
+        localStorage.removeItem('incomi_users_v2');
+        if (currentUser) {
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
+        }
+      } catch {}
     }
   }, [currentUser]);
 

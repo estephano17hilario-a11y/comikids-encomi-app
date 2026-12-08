@@ -1742,9 +1742,9 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
                         {item.phone && (
                           <a
                             href={`https://wa.me/51${item.phone.slice(-9)}?text=${encodeURIComponent(
-                              `¡Hola ${item.customerName}! Tu paquete ya fue despachado (${item.agencyName}).\n\n📦 *Guía:* ${
-                                item.manualGuideInput || item.guideNumber || item.trackingCode
-                              }${item.isShalom ? `\n🔑 *Clave Recojo:* ${item.pickupCode || pickupCode}` : ''}\n\n¡Muchas gracias por tu preferencia! ✨`
+                              item.isShalom
+                                ? `⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n📄 *GUÍA DE SHALOM*\n⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n\nHola *${item.customerName}* 👋\nTu pedido ya fue dejado en *Shalom* ✅\n\n🔑 *CLAVE:* *${item.pickupCode || pickupCode}*\n📋 *GUÍA:* ${item.manualGuideInput || item.guideNumber || item.trackingCode}\n📍 *AGENCIA:* ${item.agencyName}\n\n🔍 Rastreo: https://rastrea.shalom.pe\n🪪 _Retira con DNI físico + clave._`
+                                : `Hola *${item.customerName}* 👋\nTu pedido ya fue despachado ✅\n\n📋 *GUÍA:* ${item.manualGuideInput || item.guideNumber || item.trackingCode}\n📍 *DESTINO:* ${item.agencyName}`
                             )}`}
                             target="_blank"
                             rel="noopener noreferrer"

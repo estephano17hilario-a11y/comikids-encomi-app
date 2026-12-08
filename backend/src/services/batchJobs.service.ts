@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { redisClient } from '../config/redis.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { ShalomController } from '../controllers/shalom.controller.js';
+import { buildShalomGuideWhatsAppCaption, normalizeShalomDeclaracionJurada } from '../utils/shalomFormatters.js';
 import { TenantController } from '../controllers/tenant.controller.js';
 import { EvolutionService } from './evolution.service.js';
 
@@ -498,6 +499,9 @@ class BatchJobsManager {
           order: {
             ...item.orderPayload,
             pickup_code: rowPin,
+            declaracion_jurada: normalizeShalomDeclaracionJurada(
+              item.orderPayload?.declaracion_jurada || item.orderPayload?.package?.declaracion_jurada
+            ),
           },
           auth: input.auth,
         });
@@ -882,7 +886,12 @@ class BatchJobsManager {
         individualPickupCode = input.pickupCode || '0808';
       }
 
-      const messageCaption = `¡Hola ${order.customerName || 'clienta'}! 👋✨\n\n📦 Tu pedido *#${numbersOnly}* ya fue entregado en *Shalom* (${order.agencyName || 'Agencia Destino'}).\n\n📋 *Guía:* ${guideNumber || 'Oficial'}\n🔐 *Clave de recojo:* ${individualPickupCode}\n🔍 *Seguimiento:* ${order.trackingCode || numbersOnly}\n🌐 *Rastreo:* https://rastrea.shalom.pe\n\n📎 Adjuntamos tu *Ticket Oficial con QR* de Shalom. ¡Gracias por tu compra en Comikids! ❤️`;
+      const messageCaption = buildShalomGuideWhatsAppCaption({
+        customerName: order.customerName,
+        guideNumber: guideNumber || 'Oficial',
+        pickupCode: individualPickupCode,
+        agencyName: order.agencyName,
+      });
 
       try {
         try {

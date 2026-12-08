@@ -8,10 +8,15 @@ export const OPENROUTER_API_KEY =
   '';
 
 const configuredModel = process.env.AI_MODEL || env.AI_MODEL;
+const DEPRECATED_MODELS = new Set([
+  'qwen/qwen3.7-flash',
+  'google/gemini-2.5-flash',
+  'google/gemini-2.0-flash-001',
+]);
 export const AI_MODEL =
-  configuredModel && configuredModel !== 'qwen/qwen3.7-flash'
+  configuredModel && !DEPRECATED_MODELS.has(configuredModel)
     ? configuredModel
-    : 'google/gemini-2.5-flash';
+    : 'google/gemini-2.5-flash-lite';
 
 export const aiClient = new OpenAI({
   baseURL: 'https://openrouter.ai/api/v1',
@@ -22,11 +27,10 @@ export const aiClient = new OpenAI({
   },
 });
 
-// Lista de modelos de respaldo rápidos en caso de 429 / sobrecarga / límites de tasa
+// Lista de modelos de respaldo rápidos y vigentes en OpenRouter
 const FALLBACK_MODELS = [
-  'google/gemini-2.5-flash',
+  'google/gemini-2.5-flash-lite',
   'openai/gpt-4o-mini',
-  'google/gemini-2.0-flash-001',
   'deepseek/deepseek-chat',
   'meta-llama/llama-3.3-70b-instruct',
   'qwen/qwen-2.5-72b-instruct',

@@ -329,6 +329,7 @@ export interface ShalomAgency {
   longitude?: number | null;
   distance_meters?: number;
   is_active?: boolean;
+  aereo_habilitado?: boolean;
   updated_at?: string;
   full_display_name?: string;
   previous_name?: string | null;
@@ -392,6 +393,7 @@ export interface OlvaAgency {
   longitude?: number | null;
   distance_meters?: number;
   is_active?: boolean;
+  aereo_habilitado?: boolean;
   updated_at?: string;
   full_display_name?: string;
   previous_name?: string | null;

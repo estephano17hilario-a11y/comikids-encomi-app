@@ -345,8 +345,17 @@ export const getDefaultTallerConfigForEmpresa = (empresa?: EmpresaAccount | null
 
 
 class OrdersService {
+  private lastFullUsersSyncAt = 0;
+  private memoryUsers: Usuario[] | null = null;
+  private memoryOrdersByEmpresa = new Map<string, Pedido[]>();
+  private pendingDeleteIds = new Map<string, number>();
+
   constructor() {
     if (typeof window !== 'undefined') {
+      // Limpiar inmediatamente cachés legadas sobredimensionadas (>450KB) o tombstones locales
+      // que provocaban QuotaExceededError en iPhone Safari / Chrome móvil y desincronización entre dispositivos.
+      this.cleanupLegacyStorageBloat();
+
       window.addEventListener('online', () => {
         this.syncPendingOrders().catch(() => {});
       });
@@ -354,6 +363,46 @@ class OrdersService {
       setTimeout(() => {
         this.syncPendingOrders().catch(() => {});
       }, 1500);
+    }
+  }
+
+  private safeStorageSet(key: string, value: string): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      // Si se alcanzó el límite de cuota (5 MB en iOS Safari / Android), liberar cachés pesadas y reintentar
+      try {
+        localStorage.removeItem('incomi_deleted_order_ids_v1');
+        if (key !== STORAGE_KEYS.ORDERS) localStorage.removeItem(STORAGE_KEYS.ORDERS);
+        if (key !== STORAGE_KEYS.USERS) localStorage.removeItem(STORAGE_KEYS.USERS);
+        if (value.length < 450_000) {
+          localStorage.setItem(key, value);
+          return true;
+        }
+      } catch {
+        // Jamás propagar QuotaExceededError hacia el flujo de red / UI
+      }
+      return false;
+    }
+  }
+
+  private cleanupLegacyStorageBloat(): void {
+    try {
+      // Eliminar lista permanente de borrados locales para que Supabase sea 100% la fuente única de verdad
+      localStorage.removeItem('incomi_deleted_order_ids_v1');
+
+      const rawOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
+      if (rawOrders && rawOrders.length > 450_000) {
+        localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      }
+      const rawUsers = localStorage.getItem(STORAGE_KEYS.USERS);
+      if (rawUsers && rawUsers.length > 350_000) {
+        localStorage.removeItem(STORAGE_KEYS.USERS);
+      }
+    } catch {
+      // no-op
     }
   }
 
@@ -417,16 +466,24 @@ class OrdersService {
 
   // --- USERS & AUTH ---
   private getUsers(): Usuario[] {
-    const raw = localStorage.getItem(STORAGE_KEYS.USERS);
-    if (!raw) {
-      const initial = [DEFAULT_EMPRESA_USER];
-      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(initial));
-      return initial;
+    if (this.memoryUsers && this.memoryUsers.length > 0) {
+      return this.memoryUsers;
     }
     try {
+      const raw = localStorage.getItem(STORAGE_KEYS.USERS);
+      if (!raw) {
+        const initial = [DEFAULT_EMPRESA_USER];
+        this.memoryUsers = initial;
+        this.safeStorageSet(STORAGE_KEYS.USERS, JSON.stringify(initial));
+        return initial;
+      }
       const users: Usuario[] = JSON.parse(raw);
+      if (!Array.isArray(users)) {
+        this.memoryUsers = [DEFAULT_EMPRESA_USER];
+        return this.memoryUsers;
+      }
       // Ensure master empresa account is always present with dni 061625
-      const empresaIndex = users.findIndex(u => u.rol === 'empresa' || u.dni.toUpperCase() === '061625' || u.dni.toUpperCase() === '42020312COMIKIDS' || u.dni.toUpperCase() === '42020312ENCOMI');
+      const empresaIndex = users.findIndex(u => u.rol === 'empresa' || u.dni?.toUpperCase() === '061625' || u.dni?.toUpperCase() === '42020312COMIKIDS' || u.dni?.toUpperCase() === '42020312ENCOMI');
       if (empresaIndex !== -1) {
         users[empresaIndex].dni = '061625';
         users[empresaIndex].rol = 'empresa';
@@ -434,10 +491,11 @@ class OrdersService {
       } else {
         users.push(DEFAULT_EMPRESA_USER);
       }
-      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+      this.memoryUsers = users;
       return users;
     } catch {
-      return [DEFAULT_EMPRESA_USER];
+      this.memoryUsers = [DEFAULT_EMPRESA_USER];
+      return this.memoryUsers;
     }
   }
 
@@ -450,7 +508,26 @@ class OrdersService {
   }
 
   private saveUsers(users: Usuario[]) {
-    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    // Guardar SIEMPRE el 100% de usuarios en memoria RAM (sin límite de cuota)
+    this.memoryUsers = users;
+
+    // En localStorage guardar solo un respaldo compacto (<120KB) para evitar QuotaExceededError en iOS/Android
+    try {
+      const priorityUsers = users.filter(u => u.rol === 'empresa' || u.rol === 'matrix');
+      const recentClients = users
+        .filter(u => u.rol !== 'empresa' && u.rol !== 'matrix')
+        .slice(0, 200);
+      const compactUsers = [...priorityUsers, ...recentClients].map(u => {
+        if (u.rol === 'empresa' || u.rol === 'matrix') return u;
+        return {
+          ...u,
+          avatar_url: u.avatar_url && u.avatar_url.length > 200 ? '' : u.avatar_url,
+        };
+      });
+      this.safeStorageSet(STORAGE_KEYS.USERS, JSON.stringify(compactUsers));
+    } catch {
+      // no-op: RAM ya tiene el 100% actualizado
+    }
   }
 
   async registerUser(nombreCompleto: string, dni: string, edad?: number, password?: string, telefono?: string): Promise<{ user: Usuario | null; error?: string }> {
@@ -561,7 +638,7 @@ class OrdersService {
     }
     if (!Array.isArray(parsed) || parsed.length === 0) {
       parsed = [DEFAULT_EMPRESA_ACCOUNT];
-      localStorage.setItem(STORAGE_KEYS.EMPRESAS, JSON.stringify(parsed));
+      this.safeStorageSet(STORAGE_KEYS.EMPRESAS, JSON.stringify(parsed));
     }
 
     // Garantizar que la cuenta histórica de ComiKids siempre esté presente
@@ -586,7 +663,7 @@ class OrdersService {
   }
 
   saveEmpresas(empresas: EmpresaAccount[]): void {
-    localStorage.setItem(STORAGE_KEYS.EMPRESAS, JSON.stringify(empresas));
+    this.safeStorageSet(STORAGE_KEYS.EMPRESAS, JSON.stringify(empresas));
   }
 
   // Sincronizar todas las empresas desde Supabase a LocalStorage para garantizar sincronización entre dispositivos (PC, celular, etc.)
@@ -1549,43 +1626,35 @@ class OrdersService {
     return true;
   }
 
-  // --- PEDIDOS (Multitenant con aislamiento por empresa) ---
+  // --- PEDIDOS (Multitenant con aislamiento por empresa y sincronización total con Supabase) ---
   private getDeletedOrderIds(): Set<string> {
-    try {
-      const raw = localStorage.getItem('incomi_deleted_order_ids_v1');
-      if (!raw) return new Set();
-      return new Set(JSON.parse(raw));
-    } catch {
-      return new Set();
+    const now = Date.now();
+    const active = new Set<string>();
+    for (const [id, expiresAt] of this.pendingDeleteIds.entries()) {
+      if (expiresAt > now) active.add(id);
+      else this.pendingDeleteIds.delete(id);
     }
+    return active;
   }
 
   private addDeletedOrderIds(ids: string[]): void {
-    try {
-      const current = this.getDeletedOrderIds();
-      ids.forEach(id => current.add(id));
-      localStorage.setItem('incomi_deleted_order_ids_v1', JSON.stringify(Array.from(current)));
-    } catch {}
+    const expiresAt = Date.now() + 60_000;
+    ids.forEach(id => this.pendingDeleteIds.set(id, expiresAt));
   }
 
   private removeDeletedOrderIds(ids: string[]): void {
-    try {
-      const current = this.getDeletedOrderIds();
-      ids.forEach(id => current.delete(id));
-      localStorage.setItem('incomi_deleted_order_ids_v1', JSON.stringify(Array.from(current)));
-    } catch {}
+    ids.forEach(id => this.pendingDeleteIds.delete(id));
   }
 
   public getLocalOrders(empresaId?: string): Pedido[] {
-    const raw = localStorage.getItem(STORAGE_KEYS.ORDERS);
-    if (!raw) return [];
-    try {
-      const parsed: Pedido[] = JSON.parse(raw);
-      const deletedIds = this.getDeletedOrderIds();
-      const nonDeleted = parsed.filter(o => !deletedIds.has(o.id));
+    const cacheKey = empresaId || '__all__';
+    const deletedIds = this.getDeletedOrderIds();
+
+    const applyFilterAndClean = (list: Pedido[]): Pedido[] => {
+      const nonDeleted = list.filter(o => !deletedIds.has(o.id));
       const filtered = empresaId
         ? (empresaId === 'empresa-master-comikids'
-            ? nonDeleted.filter(o => !o.empresa_id || o.empresa_id === 'empresa-master-comikids')
+            ? nonDeleted.filter(o => !o.empresa_id || o.empresa_id === 'empresa-master-comikids' || o.empresa_id.toLowerCase().includes('comikids'))
             : nonDeleted.filter(o => o.empresa_id === empresaId))
         : nonDeleted;
 
@@ -1600,6 +1669,31 @@ class OrdersService {
           }),
         };
       });
+    };
+
+    const inMem = this.memoryOrdersByEmpresa.get(cacheKey);
+    if (inMem) {
+      return applyFilterAndClean(inMem);
+    }
+    if (!empresaId && this.memoryOrdersByEmpresa.size > 0) {
+      const mergedMem: Pedido[] = [];
+      const seen = new Set<string>();
+      for (const arr of this.memoryOrdersByEmpresa.values()) {
+        for (const o of arr) {
+          if (!seen.has(o.id)) {
+            seen.add(o.id);
+            mergedMem.push(o);
+          }
+        }
+      }
+      return applyFilterAndClean(mergedMem);
+    }
+
+    const raw = localStorage.getItem(STORAGE_KEYS.ORDERS);
+    if (!raw) return [];
+    try {
+      const parsed: Pedido[] = JSON.parse(raw);
+      return applyFilterAndClean(parsed);
     } catch {
       return [];
     }
@@ -1608,23 +1702,44 @@ class OrdersService {
   public saveLocalOrders(orders: Pedido[], empresaId?: string) {
     const deletedIds = this.getDeletedOrderIds();
     const clean = orders.filter(o => !deletedIds.has(o.id));
-    
+    const cacheKey = empresaId || '__all__';
+
+    // 1. Guardar SIEMPRE el 100% de pedidos en memoria RAM (sin límite de cuota)
+    this.memoryOrdersByEmpresa.set(cacheKey, clean);
     if (empresaId) {
-      const raw = localStorage.getItem(STORAGE_KEYS.ORDERS);
-      let allExisting: Pedido[] = [];
-      try {
-        if (raw) allExisting = JSON.parse(raw);
-      } catch {}
-      const otherEmpresasOrders = allExisting.filter(o => {
+      const prevAll = this.memoryOrdersByEmpresa.get('__all__') || [];
+      const otherMem = prevAll.filter(o => {
         if (empresaId === 'empresa-master-comikids') {
-          return o.empresa_id && o.empresa_id !== 'empresa-master-comikids';
+          return o.empresa_id && o.empresa_id !== 'empresa-master-comikids' && !o.empresa_id.toLowerCase().includes('comikids');
         }
         return o.empresa_id !== empresaId;
       });
-      const merged = [...clean, ...otherEmpresasOrders];
-      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(merged));
-    } else {
-      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(clean));
+      this.memoryOrdersByEmpresa.set('__all__', [...clean, ...otherMem]);
+    }
+
+    // 2. Guardar en localStorage solo un respaldo compacto (<200KB: todos los activos + últimos 60 entregados)
+    //    para que iPhone Safari / Android Chrome NUNCA sufran QuotaExceededError.
+    try {
+      const activeOrders = clean.filter(o => o.estado_envio !== 'entregado');
+      const recentDelivered = clean.filter(o => o.estado_envio === 'entregado').slice(0, 60);
+      const compactList = [...activeOrders, ...recentDelivered].map(o => ({
+        ...o,
+        foto_referencia_url: o.foto_referencia_url && o.foto_referencia_url.length > 300 ? null : o.foto_referencia_url,
+        usuario: o.usuario
+          ? {
+              id: o.usuario.id,
+              dni: o.usuario.dni,
+              nombre_completo: o.usuario.nombre_completo,
+              telefono_default: o.usuario.telefono_default,
+              dni_default: o.usuario.dni_default,
+              rol: o.usuario.rol,
+              created_at: o.usuario.created_at,
+            }
+          : undefined,
+      }));
+      this.safeStorageSet(STORAGE_KEYS.ORDERS, JSON.stringify(compactList));
+    } catch {
+      // no-op: RAM ya tiene el 100% actualizado
     }
   }
 
@@ -1720,7 +1835,7 @@ class OrdersService {
           }
         } else if (targetEmpresaId) {
           if (targetEmpresaId === 'empresa-master-comikids' || targetEmpresaId?.toLowerCase()?.includes('comikids')) {
-            query = query.or('empresa_id.eq.empresa-master-comikids,empresa_id.eq.empresa-Comikids,empresa_id.is.null,empresa_id.eq.');
+            query = query.or('empresa_id.eq.empresa-master-comikids,empresa_id.eq.empresa-Comikids,empresa_id.is.null');
           } else {
             query = query.eq('empresa_id', targetEmpresaId);
           }
@@ -1729,7 +1844,17 @@ class OrdersService {
         const dbOrders: any[] = [];
         let ordersError: any = null;
         for (let from = 0; ; from += PAGE_SIZE) {
-          const { data: pageData, error: pageError } = await query.range(from, from + PAGE_SIZE - 1);
+          let pageData: any[] | null = null;
+          let pageError: any = null;
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            const res = await query.range(from, from + PAGE_SIZE - 1);
+            pageData = res.data;
+            pageError = res.error;
+            if (!pageError) break;
+            if (attempt < 2) {
+              await new Promise(r => setTimeout(r, 450));
+            }
+          }
           if (pageError) {
             ordersError = pageError;
             break;
@@ -1739,49 +1864,71 @@ class OrdersService {
           if (pageData.length < PAGE_SIZE) break;
         }
         
-        // Sincronizar usuarios de Supabase en la memoria local (paginado > 1,000 registros).
-        // Un cliente solo necesita su propio registro: no se descarga la tabla completa a su navegador.
+        // Sincronizar usuarios de Supabase en memoria RAM con caché TTL (3 min).
+        // Aislado en try/catch propio para que un fallo en usuarios JAMÁS descarte los pedidos ya descargados.
         const dbUsers: any[] = [];
-        if (userId) {
-          const { data: singleUser } = await supabase.from('usuarios').select('*').eq('id', userId);
-          if (singleUser) dbUsers.push(...singleUser);
-        } else {
-          for (let from = 0; ; from += PAGE_SIZE) {
-            const { data: usersPage, error: usersErr } = await supabase
-              .from('usuarios')
-              .select('*')
-              .order('created_at', { ascending: false, nullsFirst: false })
-              .order('id', { ascending: true })
-              .range(from, from + PAGE_SIZE - 1);
-            if (usersErr || !usersPage || usersPage.length === 0) break;
-            dbUsers.push(...usersPage);
-            if (usersPage.length < PAGE_SIZE) break;
-          }
+        try {
+          if (userId) {
+            const { data: singleUser } = await supabase.from('usuarios').select('*').eq('id', userId);
+            if (singleUser) dbUsers.push(...singleUser);
+          } else {
+            const localCachedUsers = this.getUsers();
+            const hasFullMemoryUsers = Boolean(this.memoryUsers && this.memoryUsers.length > 50);
+            const shouldFullSyncUsers =
+              !hasFullMemoryUsers || localCachedUsers.length <= 1 || Date.now() - this.lastFullUsersSyncAt > 180_000;
 
-          // Salvaguarda adicional: si algún pedido referencia un usuario_id aún no cargado, traerlo explícitamente
-          if (dbOrders.length > 0) {
-            const loadedUserIds = new Set(dbUsers.map((u: any) => u.id));
-            const missingUserIds = Array.from(
-              new Set(
-                dbOrders
-                  .map((o: any) => o.usuario_id)
-                  .filter((uid: any) => typeof uid === 'string' && uid.trim() !== '' && !loadedUserIds.has(uid))
-              )
-            );
-            for (let i = 0; i < missingUserIds.length; i += 100) {
-              const chunk = missingUserIds.slice(i, i + 100);
-              const { data: extraUsers } = await supabase.from('usuarios').select('*').in('id', chunk);
-              if (extraUsers) dbUsers.push(...extraUsers);
+            if (shouldFullSyncUsers) {
+              let usersSyncFailed = false;
+              for (let from = 0; ; from += PAGE_SIZE) {
+                const { data: usersPage, error: usersErr } = await supabase
+                  .from('usuarios')
+                  .select('*')
+                  .order('created_at', { ascending: false, nullsFirst: false })
+                  .order('id', { ascending: true })
+                  .range(from, from + PAGE_SIZE - 1);
+                if (usersErr) {
+                  usersSyncFailed = true;
+                  break;
+                }
+                if (!usersPage || usersPage.length === 0) break;
+                dbUsers.push(...usersPage);
+                if (usersPage.length < PAGE_SIZE) break;
+              }
+              if (!usersSyncFailed && dbUsers.length > 0) {
+                this.lastFullUsersSyncAt = Date.now();
+              }
+            }
+
+            // Salvaguarda adicional: si algún pedido referencia un usuario_id aún no cargado en caché, traerlo al instante
+            if (dbOrders.length > 0) {
+              const loadedUserIds = new Set<string>([
+                ...localCachedUsers.map(u => u.id),
+                ...dbUsers.map((u: any) => u.id),
+              ]);
+              const missingUserIds = Array.from(
+                new Set(
+                  dbOrders
+                    .map((o: any) => o.usuario_id)
+                    .filter((uid: any) => typeof uid === 'string' && uid.trim() !== '' && !loadedUserIds.has(uid))
+                )
+              );
+              for (let i = 0; i < missingUserIds.length; i += 100) {
+                const chunk = missingUserIds.slice(i, i + 100);
+                const { data: extraUsers } = await supabase.from('usuarios').select('*').in('id', chunk);
+                if (extraUsers) dbUsers.push(...extraUsers);
+              }
             }
           }
-        }
-        if (dbUsers && dbUsers.length > 0) {
-          const localUsers = this.getUsers();
-          const mergedMap = new Map<string, Usuario>();
-          localUsers.forEach(u => mergedMap.set(u.id, u));
-          dbUsers.forEach((u: any) => mergedMap.set(u.id, u));
-          const mergedList = Array.from(mergedMap.values());
-          this.saveUsers(mergedList);
+          if (dbUsers && dbUsers.length > 0) {
+            const localUsers = this.getUsers();
+            const mergedMap = new Map<string, Usuario>();
+            localUsers.forEach(u => mergedMap.set(u.id, u));
+            dbUsers.forEach((u: any) => mergedMap.set(u.id, u));
+            const mergedList = Array.from(mergedMap.values());
+            this.saveUsers(mergedList);
+          }
+        } catch (uSyncErr) {
+          console.warn('Aviso sincronizando usuarios (pedidos continúan intactos):', uSyncErr);
         }
 
         if (!ordersError && dbOrders) {
@@ -1981,7 +2128,7 @@ class OrdersService {
         try {
           const { data: existingById } = await Promise.race([
             client.from('usuarios').select('id').eq('id', canonicalUserId).maybeSingle(),
-            new Promise<{ data: null }>((resolve) => setTimeout(() => resolve({ data: null }), 3500))
+            new Promise<{ data: null }>((resolve) => setTimeout(() => resolve({ data: null }), 7000))
           ]);
           if (existingById?.id) {
             await Promise.race([
@@ -1996,12 +2143,12 @@ class OrdersService {
                 email_default: cleanUser.email_default,
                 olva_modalidad_default: cleanUser.olva_modalidad_default,
               }).eq('id', canonicalUserId),
-              new Promise((_, r) => setTimeout(() => r(new Error('User update timeout')), 3500))
+              new Promise((_, r) => setTimeout(() => r(new Error('User update timeout')), 7000))
             ]);
           } else {
             await Promise.race([
               client.from('usuarios').upsert(cleanUser, { onConflict: 'dni' }),
-              new Promise((_, r) => setTimeout(() => r(new Error('User upsert timeout')), 3500))
+              new Promise((_, r) => setTimeout(() => r(new Error('User upsert timeout')), 7000))
             ]);
           }
         } catch (uErr) {
@@ -2023,7 +2170,7 @@ class OrdersService {
               .select('id, codigo_seguimiento')
               .single(),
             new Promise<{ data: null; error: any }>((resolve) =>
-              setTimeout(() => resolve({ data: null, error: new Error('Tiempo de espera agotado al conectar con el servidor') }), 10000)
+              setTimeout(() => resolve({ data: null, error: new Error('Tiempo de espera agotado al conectar con el servidor') }), 12000)
             )
           ]);
 
@@ -2622,7 +2769,7 @@ class OrdersService {
             ...defaultConfig,
             ...data,
           };
-          localStorage.setItem(key, JSON.stringify(merged));
+          this.safeStorageSet(key, JSON.stringify(merged));
           const cloudMethods = (data as any).remitente_default?.__metodos_envio;
           if (!this.applyCloudShippingMethods(cloudMethods, targetEmpId)) {
             this.maybeSeedShippingCloud(cloudMethods, targetEmpId);
@@ -2652,7 +2799,7 @@ class OrdersService {
     const key = targetEmpId !== 'empresa-master-comikids'
       ? `${STORAGE_KEYS.TALLER_CONFIG}_${targetEmpId}`
       : STORAGE_KEYS.TALLER_CONFIG;
-    localStorage.setItem(key, JSON.stringify(updated));
+    this.safeStorageSet(key, JSON.stringify(updated));
 
     // Sincronizar en cache de empresas
     try {

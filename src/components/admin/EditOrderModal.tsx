@@ -678,8 +678,15 @@ export const EditOrderModal: React.FC<Props> = ({ pedido, onClose, onSave }) => 
 
                 {/* Switch Modalidad Terrestre (Predeterminado) vs Aéreo */}
                 <ShalomTransportSwitch
-                  value={shalomModalidad}
-                  onChange={handleShalomModalidadChange}
+                  value={selectedShalomAgency && selectedShalomAgency.aereo_habilitado !== true ? 'terrestre' : shalomModalidad}
+                  onChange={next => {
+                    if (selectedShalomAgency && selectedShalomAgency.aereo_habilitado !== true && next === 'aereo') return;
+                    handleShalomModalidadChange(next);
+                  }}
+                  disabled={!selectedShalomAgency}
+                  disabledReason="Selecciona una agencia Shalom para elegir la modalidad."
+                  aereoAllowed={selectedShalomAgency ? selectedShalomAgency.aereo_habilitado === true : false}
+                  terrestreOnlyNote="Esta agencia solo admite envío terrestre."
                 />
 
                 {gpsErrorShalom && (

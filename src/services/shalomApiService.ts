@@ -16,11 +16,36 @@ export interface ShalomAuthCredentials {
   sessionToken?: string;
 }
 
+export type ShalomDeclaracionJuradaCode =
+  | 'ropa'
+  | 'docs'
+  | 'electro'
+  | 'calzado'
+  | 'repuestos'
+  | 'juguetes'
+  | 'cosmeticos'
+  | 'herramientas';
+
+export const SHALOM_DECLARACION_JURADA_OPTIONS: ReadonlyArray<{
+  value: ShalomDeclaracionJuradaCode;
+  label: string;
+}> = [
+  { value: 'ropa', label: 'Ropa (Uso personal)' },
+  { value: 'docs', label: 'Documentos (Uso personal)' },
+  { value: 'electro', label: 'Electrodomésticos (Uso personal)' },
+  { value: 'calzado', label: 'Calzado (Uso personal)' },
+  { value: 'repuestos', label: 'Repuestos (Uso personal)' },
+  { value: 'juguetes', label: 'Juguetes (Uso personal)' },
+  { value: 'cosmeticos', label: 'Cosméticos / Bisutería (Uso personal)' },
+  { value: 'herramientas', label: 'Herramientas / Ferretería (Uso personal)' },
+];
+
 export interface ShalomOrderPayload {
   pedidoId: string;
   codigoSeguimiento: string;
   pickup_code?: string;
   aereo?: boolean;
+  declaracion_jurada?: ShalomDeclaracionJuradaCode;
   destinyTerminalId?: number;
   agencyCode?: string;
   agencyOfficialName?: string;
@@ -677,6 +702,7 @@ export class ShalomApiService {
       const orderBody = {
         pickup_code: payload.pickup_code || getDailyShalomPin(),
         aereo: isAereo,
+        declaracion_jurada: payload.declaracion_jurada || 'ropa',
         destiny_terminal_id: agencyDetails.terminalId,
         destination_agency: agencyDetails.officialDestination,
         destination_agency_code: agencyDetails.code,

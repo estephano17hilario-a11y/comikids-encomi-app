@@ -1,5 +1,6 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { EvolutionService } from '../services/evolution.service.js';
+import { buildShalomGuideWhatsAppCaption } from '../utils/shalomFormatters.js';
 import { z } from 'zod';
 import axios from 'axios';
 import { env } from '../config/env.js';
@@ -707,8 +708,13 @@ export class TenantController {
           individualPickupCode = (request.body as any)?.pickupCode || '0808';
         }
 
-        // 3. Armar el Mensaje Oficial Conciso para WhatsApp
-        const messageCaption = `¡Hola ${order.customerName || 'clienta'}! 👋✨\n\n📦 Tu pedido *#${numbersOnly}* ya fue entregado en *Shalom* (${order.agencyName || 'Agencia Destino'}).\n\n📋 *Guía:* ${order.guideNumber || 'Oficial'}\n🔐 *Clave de recojo:* ${individualPickupCode}\n🔍 *Seguimiento:* ${order.trackingCode || numbersOnly}\n🌐 *Rastreo:* https://rastrea.shalom.pe\n\n📎 Adjuntamos tu *Ticket Oficial con QR* de Shalom. ¡Gracias por tu compra en Comikids! ❤️`;
+        // 3. Armar el Mensaje Oficial Claro y Estructurado para WhatsApp
+        const messageCaption = buildShalomGuideWhatsAppCaption({
+          customerName: order.customerName,
+          guideNumber: order.guideNumber || 'Oficial',
+          pickupCode: individualPickupCode,
+          agencyName: order.agencyName,
+        });
 
 
 

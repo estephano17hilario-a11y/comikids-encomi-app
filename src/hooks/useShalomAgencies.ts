@@ -297,6 +297,7 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
                       latitude: row.latitude ? Number(row.latitude) : null,
                       longitude: row.longitude ? Number(row.longitude) : null,
                       is_active: row.is_active !== false,
+                      aereo_habilitado: row.aereo_habilitado === true,
                       previous_name: row.previous_name || null,
                       previous_address: row.previous_address || null,
                       previous_agency_info: row.previous_agency_info || null,
@@ -313,7 +314,9 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
             }
 
             if (loaded.length === 0) {
+              const terrestrialOnlyDeps = new Set(['LIMA', 'CALLAO', 'ICA', 'JUNIN', 'PASCO']);
               loaded = filterAgenciesWithVigencia(SHALOM_AGENCIES).map(a => {
+                const depUpper = (a.departamento || '').toUpperCase().trim();
                 const item: ShalomAgency = {
                   ...a,
                   department: a.departamento,
@@ -322,6 +325,7 @@ export function useShalomAgencies(options: UseShalomAgenciesOptions = {}) {
                   latitude: a.latitude ? Number(a.latitude) : null,
                   longitude: a.longitude ? Number(a.longitude) : null,
                   is_active: a.is_active !== false,
+                  aereo_habilitado: typeof a.aereo_habilitado === 'boolean' ? a.aereo_habilitado : !terrestrialOnlyDeps.has(depUpper),
                 };
                 item.full_display_name = formatFullAgencyName(item);
                 return item;

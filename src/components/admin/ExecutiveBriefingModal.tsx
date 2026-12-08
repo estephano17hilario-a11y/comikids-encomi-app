@@ -49,12 +49,15 @@ export const ExecutiveBriefingModal: React.FC<Props> = ({
     };
   }, []);
 
-  // Filter orders for daily closing if in that mode
-  const targetDateStr = referenceDate || new Date().toISOString().split('T')[0];
+  const toLocalDateStr = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // Filter orders for daily closing if in that mode (using local time, not UTC)
+  const targetDateStr = referenceDate || toLocalDateStr(new Date());
   const relevantOrders = mode === 'daily_closing'
     ? pedidos.filter(p => {
         try {
-          return new Date(p.created_at).toISOString().split('T')[0] === targetDateStr;
+          return toLocalDateStr(new Date(p.created_at)) === targetDateStr;
         } catch {
           return false;
         }

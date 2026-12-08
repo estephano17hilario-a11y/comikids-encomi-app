@@ -290,7 +290,7 @@ export const OrdersSmartManager: React.FC = () => {
   const [transportFilter, setTransportFilter] = useState<'all' | 'shalom' | 'motorizado' | 'olva'>('all');
   const [prepFilter, setPrepFilter] = useState<PrepFilter>('all');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('none');
-  const [sortMode, setSortMode] = useState<SortMode>('fecha_envio');
+  const [sortMode, setSortMode] = useState<SortMode>('recientes');
   const [dateFilterType, setDateFilterType] = useState<'none' | 'registrado' | 'programado' | 'entregado'>('none');
   const [dateFilterValue, setDateFilterValue] = useState<string>(() => toLocalDate(new Date()));
 
@@ -428,8 +428,9 @@ export const OrdersSmartManager: React.FC = () => {
       if (isMotoOrder(p)) c.motorizado++;
       if (!p.rotulado) c.sinRotular++;
       const f = getOrderDateOnly(p.fecha_limite);
-      if (f === today) c.hoy++;
-      else if (f && f < today) c.atrasados++;
+      const createdDay = getOrderDateOnly(p.created_at);
+      if (f === today || createdDay === today) c.hoy++;
+      if (f && f < today) c.atrasados++;
     }
     return c;
   }, [pedidos, today]);
@@ -479,7 +480,8 @@ export const OrdersSmartManager: React.FC = () => {
       if (quickFilter !== 'none') {
         if (order.estado_envio === 'entregado') return false;
         const f = getOrderDateOnly(order.fecha_limite);
-        if (quickFilter === 'hoy') return f === today;
+        const createdDay = getOrderDateOnly(order.created_at);
+        if (quickFilter === 'hoy') return f === today || createdDay === today;
         if (quickFilter === 'atrasados') return Boolean(f) && f < today;
         if (quickFilter === 'duplicados') {
           const key = getClientKey(order);
@@ -519,7 +521,7 @@ export const OrdersSmartManager: React.FC = () => {
     if (quickFilter === 'duplicados') {
       list.sort((a, b) => getClientKey(a).localeCompare(getClientKey(b)) || byCreated(b) - byCreated(a));
     } else if (sortMode === 'fecha_envio') {
-      list.sort((a, b) => byDate(a).localeCompare(byDate(b)) || byCreated(a) - byCreated(b));
+      list.sort((a, b) => byDate(a).localeCompare(byDate(b)) || byCreated(b) - byCreated(a));
     } else if (sortMode === 'recientes') {
       list.sort((a, b) => byCreated(b) - byCreated(a));
     } else {
@@ -883,7 +885,7 @@ export const OrdersSmartManager: React.FC = () => {
     (transportFilter !== 'all' ? 1 : 0) +
     (prepFilter !== 'all' ? 1 : 0) +
     (dateFilterType !== 'none' ? 1 : 0) +
-    (sortMode !== 'fecha_envio' ? 1 : 0);
+    (sortMode !== 'recientes' ? 1 : 0);
 
   const hasAnyFilter =
     Boolean(searchTerm) ||
@@ -900,7 +902,7 @@ export const OrdersSmartManager: React.FC = () => {
     setPrepFilter('all');
     setDateFilterType('none');
     setQuickFilter('none');
-    setSortMode('fecha_envio');
+    setSortMode('recientes');
   };
 
   const applyQuickFilter = (qf: QuickFilter) => {
@@ -966,6 +968,13 @@ export const OrdersSmartManager: React.FC = () => {
       return {
         label: `Sale HOY · ${formatShortDate(order.fecha_limite)}`,
         cls: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
+      };
+    }
+    const createdDay = getOrderDateOnly(order.created_at);
+    if (diff > 0 && createdDay === today) {
+      return {
+        label: `Nuevo hoy · sale ${formatShortDate(order.fecha_limite)}`,
+        cls: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40',
       };
     }
     if (diff === 1) {
@@ -2105,8 +2114,8 @@ export const OrdersSmartManager: React.FC = () => {
                   </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { id: 'fecha_envio' as const, label: 'Fecha envío' },
                       { id: 'recientes' as const, label: 'Más nuevos' },
+                      { id: 'fecha_envio' as const, label: 'Fecha envío' },
                       { id: 'antiguos' as const, label: 'Más antiguos' },
                     ].map(opt => (
                       <button

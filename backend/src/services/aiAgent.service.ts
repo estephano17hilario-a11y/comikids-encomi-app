@@ -15,7 +15,7 @@ const MASTER_EMPRESA = 'empresa-master-comikids';
 const MODELS = Array.from(
   new Set([
     AI_MODEL,
-    'google/gemini-2.5-flash',
+    'google/gemini-2.5-flash-lite',
     'openai/gpt-4o-mini',
     'deepseek/deepseek-chat',
     'meta-llama/llama-3.3-70b-instruct',

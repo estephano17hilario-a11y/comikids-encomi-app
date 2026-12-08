@@ -48,6 +48,9 @@ export interface ShalomRawApiAgency {
   categoria?: string;
   habilitado?: boolean;
   principal?: boolean;
+  aereo?: boolean;
+  origenes_aereos?: number[];
+  destinos_aereos?: number[];
 }
 
 export interface SyncReport {
@@ -322,9 +325,31 @@ export class ShalomSyncService {
       const changedAgenciesForOrders: Array<{ id: number; oldData?: any; newData: any }> = [];
       const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
+      // Resolver conjunto oficial de destinos aéreos habilitados desde Lima (AV MEXICO CO, id=4 o primera agencia Lima con destinos_aereos)
+      const limaOriginAgency =
+        apiAgencies.find(a => Number(a.id) === 4) ||
+        apiAgencies.find(
+          a =>
+            cleanText(a.departamento || '').toUpperCase() === 'LIMA' &&
+            Array.isArray(a.destinos_aereos) &&
+            a.destinos_aereos.length > 0
+        );
+      const limaDestinosAereos = new Set<number>(
+        Array.isArray(limaOriginAgency?.destinos_aereos)
+          ? limaOriginAgency!.destinos_aereos.map(n => Number(n))
+          : []
+      );
+      const limaOriginId = limaOriginAgency ? Number(limaOriginAgency.id) : 4;
+
       // 3. Clasificar y comparar cada agencia de la API
       for (const raw of apiAgencies) {
         const agId = Number(raw.id);
+        const supportsAereoFromLima = Boolean(
+          raw.aereo === true &&
+            (limaDestinosAereos.size > 0
+              ? limaDestinosAereos.has(agId)
+              : Array.isArray(raw.origenes_aereos) && raw.origenes_aereos.map(Number).includes(limaOriginId))
+        );
         const department = cleanText(raw.departamento || 'LIMA').toUpperCase();
         const province = cleanText(raw.provincia || 'LIMA').toUpperCase();
         const district = cleanText(raw.distrito || raw.lugar_over || raw.zona || 'CENTRO').toUpperCase();
@@ -379,6 +404,7 @@ export class ShalomSyncService {
           latitude: typeof raw.latitud === 'number' ? raw.latitud : null,
           longitude: typeof raw.longitud === 'number' ? raw.longitud : null,
           is_active: cls.isActive,
+          aereo_habilitado: supportsAereoFromLima,
           updated_at: nowIso,
           previous_name: null,
           previous_address: null,
@@ -442,6 +468,7 @@ export class ShalomSyncService {
         const isDistrictChanged = cleanText(existing.district || '').toUpperCase() !== district;
         const isCodeChanged = (existing.code || '') !== (code || '');
         const isScheduleChanged = cleanText(existing.schedule || '') !== scheduleText;
+        const isAereoChanged = Boolean(existing.aereo_habilitado) !== supportsAereoFromLima;
         const isLocationChanged =
           (existing.latitude === null) !== (normalizedDBRecord.latitude === null) ||
           (existing.longitude === null) !== (normalizedDBRecord.longitude === null) ||
@@ -469,7 +496,7 @@ export class ShalomSyncService {
           reactivatedAgenciesList.push({ id: agId, code, name });
         }
 
-        if (!wasActive || isNameChanged || isAddressChanged || isDistrictChanged || isCodeChanged || isScheduleChanged || isLocationChanged || (existing.full_name || '') !== fullName) {
+        if (!wasActive || isNameChanged || isAddressChanged || isDistrictChanged || isCodeChanged || isScheduleChanged || isAereoChanged || isLocationChanged || (existing.full_name || '') !== fullName) {
           updatedAgenciesCount++;
           agenciesToUpsert.push(normalizedDBRecord);
           if (isNameChanged || isDistrictChanged) {

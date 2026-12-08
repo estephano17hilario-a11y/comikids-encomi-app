@@ -333,6 +333,7 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
   // Shalom Hook (solo consulta al servidor cuando el usuario elige Shalom en el paso 3)
   const {
     agencies: shalomAgenciesList,
+    allAgencies: allShalomAgencies,
     isLocating,
     gpsError,
     userLocation,
@@ -357,17 +358,39 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
     }
   });
 
+  // Sincronizar aereo_habilitado en vivo si la agencia guardada en localStorage no tenía el dato actualizado
+  const hydratedSelectedAgency = React.useMemo(() => {
+    if (!selectedAgencyObject) return null;
+    const liveMatch = allShalomAgencies.find(a => String(a.id) === String(selectedAgencyObject.id));
+    if (liveMatch) {
+      return {
+        ...selectedAgencyObject,
+        aereo_habilitado: liveMatch.aereo_habilitado === true,
+      };
+    }
+    return selectedAgencyObject;
+  }, [selectedAgencyObject, allShalomAgencies]);
+
+  const selectedAgencySupportsAereo = Boolean(hydratedSelectedAgency?.aereo_habilitado === true);
+
   useEffect(() => {
     if (selectedAgencyObject) {
-      localStorage.setItem('incomi_saved_shalom_agency', JSON.stringify(selectedAgencyObject));
+      localStorage.setItem('incomi_saved_shalom_agency', JSON.stringify(hydratedSelectedAgency || selectedAgencyObject));
       if (selectedAgencyObject.departamento) {
         setDepartamentoShalom(selectedAgencyObject.departamento);
       }
     }
-  }, [selectedAgencyObject]);
+  }, [selectedAgencyObject, hydratedSelectedAgency]);
 
   const [isAgencyListOpen, setIsAgencyListOpen] = useState(false);
   const [shalomModalidad, setShalomModalidad] = useState<ShalomModalidad>('terrestre');
+
+  // Si no hay agencia elegida o la agencia solo admite terrestre, bloquear automáticamente en terrestre
+  useEffect(() => {
+    if (!hydratedSelectedAgency || !selectedAgencySupportsAereo) {
+      setShalomModalidad('terrestre');
+    }
+  }, [hydratedSelectedAgency, selectedAgencySupportsAereo]);
   const shalomSearchBoxRef = React.useRef<HTMLDivElement>(null);
   const [showMapModal, setShowMapModal] = useState(false);
 
@@ -962,9 +985,10 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
       };
 
       // Mantener únicamente los campos personalizados reales ingresados por el usuario
+      const effectiveShalomModalidad: ShalomModalidad = selectedAgencySupportsAereo ? shalomModalidad : 'terrestre';
       const finalCustomFields: Record<string, any> = {
         ...customFieldValues,
-        ...(selectedMethod?.tipo_formulario === 'shalom' ? { sys_shalom_modalidad: shalomModalidad } : {}),
+        ...(selectedMethod?.tipo_formulario === 'shalom' ? { sys_shalom_modalidad: effectiveShalomModalidad } : {}),
       };
 
       const orderPayload = {
@@ -1009,7 +1033,8 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
   const getDatosComprobanteActual = (order: Pedido | null): DatosComprobante => {
     let destinoTexto = order?.destino_detalle || '';
     if (selectedMethod?.tipo_formulario === 'shalom' && selectedAgencyObject) {
-      destinoTexto = `${formatFullAgencyName(selectedAgencyObject)}${shalomModalidad === 'aereo' ? ' (✈️ Envío Aéreo)' : ''}`;
+      const effectiveMod: ShalomModalidad = selectedAgencySupportsAereo ? shalomModalidad : 'terrestre';
+      destinoTexto = `${formatFullAgencyName(selectedAgencyObject)}${effectiveMod === 'aereo' ? ' (✈️ Envío Aéreo)' : ''}`;
     } else if (selectedMethod?.tipo_formulario === 'mapa_direccion') {
       destinoTexto = `${distritoQuery.trim()} • ${direccionExacta.trim()}`;
     } else if (selectedMethod?.tipo_formulario === 'olva') {
@@ -1822,12 +1847,6 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
               {/* RAMA A: AGENCIA SHALOM */}
               {selectedMethod?.tipo_formulario === 'shalom' && (
                 <div className="space-y-3.5">
-
-                  {/* Switch Modalidad de Envío Shalom: Terrestre (Predeterminado) vs Aéreo */}
-                  <ShalomTransportSwitch
-                    value={shalomModalidad}
-                    onChange={setShalomModalidad}
-                  />
                   
                   {/* Botones de Acción Superior */}
                   <div className="grid grid-cols-2 gap-2.5">
@@ -2063,6 +2082,20 @@ export const OrganicOrderFlow: React.FC<Props> = ({ onSuccess }) => {
                       </div>
                     )}
                   </div>
+
+                  {/* Switch Inteligente de Modalidad Shalom (debajo de la agencia: bloqueado hasta elegir sede y bloqueado en Terrestre si la sede no soporta Aéreo) */}
+                  <ShalomTransportSwitch
+                    value={selectedAgencySupportsAereo ? shalomModalidad : 'terrestre'}
+                    onChange={next => {
+                      if (!hydratedSelectedAgency) return;
+                      if (next === 'aereo' && !selectedAgencySupportsAereo) return;
+                      setShalomModalidad(next);
+                    }}
+                    disabled={!hydratedSelectedAgency}
+                    disabledReason="Primero selecciona tu agencia Shalom arriba para elegir entre Terrestre o Aéreo."
+                    aereoAllowed={hydratedSelectedAgency ? selectedAgencySupportsAereo : false}
+                    terrestreOnlyNote="Esta agencia solo admite envío terrestre."
+                  />
 
                   {/* DNI o CE con Emoji */}
                   <div className="space-y-1.5">

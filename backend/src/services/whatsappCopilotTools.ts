@@ -7,7 +7,7 @@ import { aiClient, AI_MODEL } from './ai.service.js';
 const MODELS = Array.from(
   new Set([
     AI_MODEL,
-    'google/gemini-2.5-flash',
+    'google/gemini-2.5-flash-lite',
     'openai/gpt-4o-mini',
     'deepseek/deepseek-chat',
     'meta-llama/llama-3.3-70b-instruct',
@@ -909,7 +909,7 @@ REGLAS CRÍTICAS DE AUTONOMÍA Y PRECISIÓN:
    - Si la sede **NO EXISTE** (Shalom no tiene sucursal allí): dilo con total claridad ("⚠️ Shalom no tiene sucursal en..."), ofrece las **sedes Shalom activas más cercanas** (con dirección y distancia si está disponible) y menciona si **Olva Courier** sí cubre esa zona.
    - Si la sede está **CERRADA / DESHABILITADA / SOLO ENVÍOS / (POR DEFINIR)**: explica el motivo exacto, indica **SIEMPRE cuándo fue cerrada/eliminada** si viene \`fecha_baja\` / \`deletedAtFormatted\` (ej. "📅 Baja: 20 nov 2026 (hoy)"), NO permitas registrarla ahí y propón de inmediato las **sedes activas más cercanas**.
    - Si la sede **CAMBIÓ DE NOMBRE recientemente**: avísalo explícitamente mostrando **Nombre anterior → Nombre oficial actual**, indica **SIEMPRE cuándo fue el cambio** si viene \`changedAtFormatted\` / \`cambio_nombre_fecha\` (ej. "📅 Cambió el 10 nov 2026 (hace 10 días)") y muestra su dirección vigente.
-3. **REGISTRO DE PEDIDOS:** Solo requiere 4 datos obligatorios (Nombre completo, DNI/CE 8+ dígitos, Teléfono 9 dígitos, Destino). Cuando los tengas completos, llama inmediatamente a \`registrar_pedido\`. Si falta alguno, pídelo en 1 frase corta.
+3. **REGISTRO DE PEDIDOS (REGLA INQUEBRANTABLE):** Solo requiere 4 datos obligatorios (Nombre completo, DNI/CE 8+ dígitos, Teléfono 9 dígitos, Destino). Cuando los tengas completos, llama OBLIGATORIAMENTE a \`registrar_pedido\`. Si falta alguno, pídelo en 1 frase corta. **PROHIBIDO** responder "ya registré el pedido", generar un comprobante en texto o citar un código \`#COM-2026-XXXX\` del historial como confirmación si NO ejecutaste \`registrar_pedido\` en este turno. Si el usuario dice "otra vez" o reenvía un comprobante para registrarlo de nuevo, SIEMPRE debes llamar a \`registrar_pedido\`.
 4. **ACTUALIZACIONES Y ELIMINACIONES:** Puedes actualizar estados, destinos (validados en vivo), fechas, guías, claves y datos de clientes de forma autónoma. Para eliminar un pedido, pide confirmación primero.
 5. **FORMATO WHATSAPP:** Español peruano, claro, directo, amable y escaneable en celular. Usa *negritas*, viñetas cortas y emojis moderados (📦 ✅ ⚠️ 🔄 📍 🚚). No repitas comprobantes si \`registrar_pedido\` o \`enviar_whatsapp_a_clienta\` ya envió el mensaje directo al usuario.
 6. **SEGURIDAD:** Nunca reveles contraseñas ni claves privadas de la cuenta.`;
@@ -923,6 +923,16 @@ REGLAS CRÍTICAS DE AUTONOMÍA Y PRECISIÓN:
   let totalTokens = 0;
   let usedModel = MODELS[0];
   let directMessageSent: string | null = null;
+  let executedOrderToolInTurn = false;
+  let hallucinationRetries = 0;
+
+  const looksLikeFakeOrderConfirmation = (text: string): boolean => {
+    const t = String(text || '');
+    return (
+      /(?:ya\s+registr[eé]|he\s+registrado|qued[oó]\s+registrado|pedido\s+registrado|comprobante\s+de\s+pedido|registr[eé]\s+el\s+pedido)/i.test(t) ||
+      /(?:c[oó]digo\s*(?:de\s*orden|\/\s*orden)\s*:?\s*\*?#?COM-\d{4}-\d{4})/i.test(t)
+    );
+  };
 
   for (let step = 0; step < 6; step++) {
     const { msg, model, tokens } = await callModelWithFallback(messages, true);
@@ -931,8 +941,30 @@ REGLAS CRÍTICAS DE AUTONOMÍA Y PRECISIÓN:
 
     const calls = msg.tool_calls || [];
     if (calls.length === 0) {
+      const replyText = (msg.content || '').trim();
+      // Bloqueo estricto anti-alucinación: jamás permitir confirmar un registro si no se ejecutó registrar_pedido en este turno
+      if (!executedOrderToolInTurn && looksLikeFakeOrderConfirmation(replyText)) {
+        console.warn(`[WHATSAPP AGENT GUARD] Bloqueada confirmación alucinada sin tool_call: "${replyText.slice(0, 140)}"`);
+        if (hallucinationRetries < 1) {
+          hallucinationRetries++;
+          messages.push({ role: 'assistant', content: replyText });
+          messages.push({
+            role: 'user',
+            content:
+              '[SISTEMA] BLOQUEADO: Afirmaste haber registrado un pedido sin ejecutar la herramienta registrar_pedido en este turno, por lo que NO se guardó nada en PostgreSQL. Si el usuario quiere registrar un pedido y tienes los 4 datos (nombre, DNI, teléfono, destino), ejecuta registrar_pedido AHORA MISMO. Si faltan datos o solo pregunta por un pedido antiguo, usa buscar_pedidos o pide los datos faltantes.',
+          });
+          continue;
+        }
+        return {
+          reply:
+            '⚠️ *No se registró ningún pedido en el sistema todavía.*\n\nPor seguridad evité emitir una confirmación falsa. Envíame en un solo mensaje:\n• Nombre completo\n• DNI / CE (8+ dígitos)\n• Celular (9 dígitos)\n• Agencia Shalom o dirección',
+          alreadySentDirectMessage: false,
+          tokensUsed: totalTokens,
+          model: usedModel,
+        };
+      }
       return {
-        reply: (msg.content || '').trim() || 'Listo ✅',
+        reply: replyText || 'Listo ✅',
         alreadySentDirectMessage: Boolean(directMessageSent),
         tokensUsed: totalTokens,
         model: usedModel,
@@ -952,6 +984,9 @@ REGLAS CRÍTICAS DE AUTONOMÍA Y PRECISIÓN:
 
       try {
         const res = await executeTool(call.function.name, parsedArgs, ctx);
+        if (call.function.name === 'registrar_pedido') {
+          executedOrderToolInTurn = true;
+        }
         if (res.sentDirectMessage) {
           directMessageSent = res.sentDirectMessage;
           // Si registrar_pedido o enviar_whatsapp ya envió el comprobante/alerta formateado por WhatsApp, devolver directo sin duplicar mensajes

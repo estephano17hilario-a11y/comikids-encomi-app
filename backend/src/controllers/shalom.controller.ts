@@ -6,6 +6,7 @@ import { ShalomSyncService } from '../services/shalomSync.service.js';
 import { ShalomTrackingListenerService } from '../services/shalomTrackingListener.service.js';
 import { ShalomQueueService } from '../services/shalomQueue.service.js';
 import { ShalomProofImageService, ShalomTrackingStatusObj } from '../services/shalomProofImage.service.js';
+import { normalizeShalomDeclaracionJurada } from '../utils/shalomFormatters.js';
 
 
 const SHALOM_BASE_URL = 'https://api.shalom-api-peru.com';
@@ -343,12 +344,16 @@ export class ShalomController {
         order.package?.aereo === true
       );
 
+      const declaracionJurada = normalizeShalomDeclaracionJurada(
+        order.declaracion_jurada || order.package?.declaracion_jurada
+      );
+
       const orderToCreate: Record<string, any> = {
         origin_terminal_id: originTerminalId,
         destiny_terminal_id: destinyTerminalId,
         product_id: order.product_id || 1090, // Caja Paquete XS
         pickup_code: pickupCode,
-        declaracion_jurada: 'ropa',
+        declaracion_jurada: declaracionJurada,
         ...(isAereo ? { aereo: true } : {}),
         receiver: {
           document: cleanDoc,
@@ -359,7 +364,7 @@ export class ShalomController {
         }
       };
 
-      console.log(`[SHALOM PROXY CREATE ORDER] Despachando (${isAereo ? 'AÉREO ✈️' : 'TERRESTRE 🚚'}) a terminal ${destinyTerminalId} ("${officialAgencyName}") para ${firstName} ${lastName} (${cleanDoc}) con PIN ${pickupCode}...`);
+      console.log(`[SHALOM PROXY CREATE ORDER] Despachando (${isAereo ? 'AÉREO ✈️' : 'TERRESTRE 🚚'} | DJ: ${declaracionJurada}) a terminal ${destinyTerminalId} ("${officialAgencyName}") para ${firstName} ${lastName} (${cleanDoc}) con PIN ${pickupCode}...`);
 
       // Despacho serializado y rate-limited a través de ShalomQueueService
       const maxAttempts = 3;

@@ -94,9 +94,20 @@ export class CopilotService {
       const mainOwnerPhone = (mainInst?.ownerJid?.replace('@s.whatsapp.net', '') || tallerPhone).replace(/\D/g, '');
       const mainDisplayName = mainInst?.profileName || tallerNombre;
 
+      // B. Sub-Instancias dinámicas
+      const subInsts = instances.filter((i: any) => 
+        i.name !== 'comikids_whatsapp' && i.name !== 'main_bot' && i.name !== env.EVOLUTION_INSTANCE_NAME
+      );
+
+      const hasComikidsSubInst = subInsts.some((s: any) =>
+        String(s.name || '').replace(/^tenant_/, '').replace(/^tienda_/, '').toUpperCase() === 'COMIKIDS'
+      );
+
       accounts.push({
-        code: 'COMIKIDS',
-        aliases: ['1', 'COM', 'COMIKIDS', 'COM-01', mainOwnerPhone, 'OFICIAL', 'MASTER'],
+        code: hasComikidsSubInst ? 'PRINCIPAL' : 'COMIKIDS',
+        aliases: hasComikidsSubInst
+          ? ['1', 'PRINCIPAL', 'MASTER', 'OFICIAL', mainOwnerPhone]
+          : ['1', 'COM', 'COMIKIDS', 'COM-01', mainOwnerPhone, 'OFICIAL', 'MASTER'],
         instanceName: mainInst?.name || 'comikids_whatsapp',
         ownerPhone: mainOwnerPhone,
         displayName: `${mainDisplayName} (Línea Principal)`,
@@ -104,20 +115,21 @@ export class CopilotService {
         defaultPassword: defaultPass,
       });
 
-      // B. Sub-Instancias dinámicas
-      const subInsts = instances.filter((i: any) => 
-        i.name !== 'comikids_whatsapp' && i.name !== 'main_bot' && i.name !== env.EVOLUTION_INSTANCE_NAME
-      );
-
+      const usedCodes = new Set(accounts.map(a => a.code));
       subInsts.forEach((sub: any, idx: number) => {
         const subPhone = (sub.ownerJid?.replace('@s.whatsapp.net', '') || '').replace(/\D/g, '');
         const cleanName = sub.name.replace(/^tenant_/, '').replace(/^tienda_/, '');
         const subEmpresaId = cleanName.toLowerCase().includes('comikids')
           ? 'empresa-master-comikids'
           : `empresa-${cleanName}`;
+        let code = cleanName.toUpperCase() || `CUENTA${idx + 2}`;
+        if (usedCodes.has(code)) {
+          code = `${code}${idx + 2}`;
+        }
+        usedCodes.add(code);
         accounts.push({
-          code: cleanName.toUpperCase(),
-          aliases: [String(idx + 2), cleanName.toLowerCase(), cleanName.toUpperCase(), subPhone],
+          code,
+          aliases: [String(idx + 2), code.toLowerCase(), code, cleanName.toLowerCase(), subPhone].filter(Boolean),
           instanceName: sub.name,
           ownerPhone: subPhone || mainOwnerPhone,
           displayName: sub.profileName || `Tienda ${cleanName}`,
@@ -495,6 +507,112 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
   }
 
   /**
+   * Limpia emojis, markdown de WhatsApp y etiquetas accidentales del nombre del cliente.
+   */
+  private static sanitizeCustomerName(rawName: string): string {
+    let s = String(rawName || '')
+      // Quitar emojis, pictogramas y selectores de variación
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+      // Quitar formato markdown de WhatsApp y viñetas
+      .replace(/[*_~`•▪▸►◆◇★☆━─═]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Quitar prefijos de etiqueta repetidamente (ej: "A nombre de : ...", "y Apellido: ...", "Destinatario: ...")
+    const labelPrefixRegex =
+      /^(?:(?:a\s+)?nombres?(?:\s+completos?|\s+y\s+apellidos?)?|y\s+apellidos?|apellidos?(?:\s+y\s+nombres?)?|destinatari[oa]|clientes?|consignad[oa]|recibe|datos(?:\s+de\s+env[ií]o|\s+del\s+cliente)?|para|registra(?:r)?(?:\s+a|\s+pedido(?:\s+de)?)?)\s*[:#\-]+\s*/i;
+    for (let i = 0; i < 3; i++) {
+      const next = s.replace(labelPrefixRegex, '').trim();
+      if (next === s) break;
+      s = next;
+    }
+
+    // Quitar prefijo sin dos puntos como "A nombre de " o "Registra a "
+    s = s.replace(/^(?:a\s+nombre\s+de|registra(?:r)?\s+(?:a|pedido\s+de))\s+/i, '').trim();
+    // Quitar puntuación suelta al inicio o final
+    s = s.replace(/^[:\-.,;/|]+/, '').replace(/[:\-.,;/|]+$/, '').replace(/\s+/g, ' ').trim();
+    return s;
+  }
+
+  /**
+   * Detecta encabezados de comprobantes, frases de envío o basura que JAMÁS son nombres de personas.
+   */
+  private static isInvalidCustomerName(rawName: string): boolean {
+    const clean = this.sanitizeCustomerName(rawName);
+    if (!clean || clean.length < 3 || clean.length > 70) return true;
+    if (/\d/.test(clean)) return true;
+    if (!/[A-Za-záéíóúÁÉÍÓÚñÑ]{2,}/.test(clean)) return true;
+
+    const lower = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    const exactBlocked = new Set([
+      'cliente',
+      'clienta',
+      'destinatario',
+      'destinataria',
+      'nombre',
+      'nombres',
+      'nombre completo',
+      'datos',
+      'shalom',
+      'olva',
+      'motorizado',
+      'delivery',
+      'agencia',
+      'pedido',
+      'nuevo',
+      'hola',
+      'gracias',
+      'por favor',
+      'comikids',
+      'encomi',
+      'encomi envios',
+      'comprobante',
+      'envio',
+    ]);
+    if (exactBlocked.has(lower)) return true;
+
+    if (
+      /\b(comprobante|oficial\s+de\s+envio|envio\s+a\b|codigo\s*\/?\s*orden|modalidad|tipo\s+de\s+envio|fecha\s+(?:de\s+envio|programada)|agencia\s+shalom|shalom|olva|motorizado|delivery|sucursal|direccion|destino|whatsapp|telefono|celular|dni|recojo|clave|gracias\s+por|hola\s+somos|he\s+encontrado|aqui\s+dejo|aqui\s+tienes|registrar|nuevo\s+pedido|envio\s+de\s+mercaderia)\b/i.test(
+        lower
+      )
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Limpia un texto de destino para evitar arrastrar direcciones personales o ruido cuando ya indica una agencia Shalom.
+   */
+  private static cleanDestinationInput(rawDest: string, isMotorizado: boolean): string {
+    let dest = String(rawDest || '')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+      .replace(/[*_~`━─═]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[.\-:,;\s]+/, '')
+      .replace(/[.\-:,;\s]+$/, '')
+      .trim();
+
+    if (!isMotorizado && dest && !/^agencia\s+shalom\s*:/i.test(dest)) {
+      // Si el mensaje mezcló dirección personal + "SHALOM <sede>", aislar la parte de Shalom
+      const shalomTail = dest.match(/(?:agencia\s+)?shalom\s*[:\-]?\s*([A-Za-záéíóúÁÉÍÓÚñÑ0-9\s/().-]{3,65})$/i);
+      if (shalomTail && shalomTail[1] && dest.length > shalomTail[0].length + 12) {
+        const candidate = shalomTail[1].replace(/[.\-:,;\s]+$/, '').trim();
+        if (candidate.length >= 3) {
+          dest = candidate;
+        }
+      }
+    }
+
+    return dest;
+  }
+
+  /**
    * Persiste cliente en `usuarios` (garantizando ID real sin huérfanos) y pedido en `pedidos`
    * con todos los campos sincronizados para Encomi Web.
    */
@@ -508,7 +626,8 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     prendasBordado?: string | null;
     empresaId?: string | null;
   }) {
-    const cleanName = (params.clienteNombre || '').trim() || 'Cliente';
+    let cleanName = this.sanitizeCustomerName(params.clienteNombre || '');
+    const nameIsValid = !this.isInvalidCustomerName(cleanName);
     const cleanDni = this.normalizeDni(params.clienteDni);
     const { display: cleanPhoneDisplay, full: cleanPhoneFull } = this.normalizePhone(params.clienteTelefono);
 
@@ -519,13 +638,17 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     }
 
     let targetUserId: string | null = null;
+    let existingUserName: string | null = null;
     if (cleanDni) {
       const { data: byDni } = await supabaseAdmin
         .from('usuarios')
         .select('id, nombre_completo, telefono_default')
         .or(`dni.eq.${cleanDni},dni_default.eq.${cleanDni}`)
         .limit(1);
-      if (byDni && byDni.length > 0) targetUserId = byDni[0].id;
+      if (byDni && byDni.length > 0) {
+        targetUserId = byDni[0].id;
+        existingUserName = byDni[0].nombre_completo || null;
+      }
     }
     if (!targetUserId && cleanPhoneDisplay) {
       const orClause =
@@ -537,7 +660,19 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
         .select('id, nombre_completo, telefono_default')
         .or(orClause)
         .limit(1);
-      if (byPhone && byPhone.length > 0) targetUserId = byPhone[0].id;
+      if (byPhone && byPhone.length > 0) {
+        targetUserId = byPhone[0].id;
+        existingUserName = byPhone[0].nombre_completo || null;
+      }
+    }
+
+    // Jamás sobrescribir un nombre real existente con un texto inválido o encabezado de comprobante
+    if (!nameIsValid) {
+      if (existingUserName && !this.isInvalidCustomerName(existingUserName)) {
+        cleanName = this.sanitizeCustomerName(existingUserName);
+      } else {
+        throw new Error(`Nombre de destinatario inválido ("${params.clienteNombre}"). Solicita el nombre completo real.`);
+      }
     }
 
     const userUpdatePayload: Record<string, any> = {
@@ -630,7 +765,7 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     const targetFechaLimite = await this.getCachedCutoffShippingDate();
     const nowIso = new Date().toISOString();
 
-    const { error: orderErr } = await supabaseAdmin.from('pedidos').insert({
+    const orderPayload = {
       id: orderId,
       codigo_seguimiento: trackingCode,
       usuario_id: targetUserId,
@@ -647,10 +782,31 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
       observaciones_cliente: params.referencia ? `Ref: ${params.referencia}` : null,
       created_at: nowIso,
       updated_at: nowIso,
-    });
+    };
 
-    if (orderErr) {
-      throw new Error(`Error guardando pedido en Supabase: ${orderErr.message}`);
+    // Confirmación estricta con reintentos: jamás emitir comprobante si PostgreSQL no devolvió la fila insertada
+    let confirmedOrder: { id: string; codigo_seguimiento: string } | null = null;
+    let lastOrderErrMsg = '';
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const { data: insertedRow, error: orderErr } = await supabaseAdmin
+        .from('pedidos')
+        .upsert(orderPayload, { onConflict: 'id' })
+        .select('id, codigo_seguimiento')
+        .single();
+
+      if (!orderErr && insertedRow?.id) {
+        confirmedOrder = insertedRow;
+        break;
+      }
+      lastOrderErrMsg = orderErr?.message || 'Sin confirmación de PostgreSQL';
+      console.warn(`[Copilot persistRegisteredOrder] Intento ${attempt}/3 falló:`, lastOrderErrMsg);
+      if (attempt < 3) {
+        await new Promise(r => setTimeout(r, attempt * 800));
+      }
+    }
+
+    if (!confirmedOrder) {
+      throw new Error(`Error guardando pedido en Supabase tras 3 intentos: ${lastOrderErrMsg}`);
     }
 
     return {
@@ -676,14 +832,19 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
   }): Promise<string> {
     const { actionData, textTrimmed, masterInstance, remoteJid, pendingAgencyKey, sessionData } = params;
 
-    let clienteNombre = String(
-      actionData.clienteNombre ||
-      actionData.nombre ||
-      actionData.nombreCompleto ||
-      actionData.cliente ||
-      actionData.customerName ||
-      ''
-    ).trim();
+    let clienteNombre = this.sanitizeCustomerName(
+      String(
+        actionData.clienteNombre ||
+        actionData.nombre ||
+        actionData.nombreCompleto ||
+        actionData.cliente ||
+        actionData.customerName ||
+        ''
+      )
+    );
+    if (this.isInvalidCustomerName(clienteNombre)) {
+      clienteNombre = '';
+    }
 
     let clienteDni = this.normalizeDni(
       String(
@@ -732,38 +893,51 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
       destino.toLowerCase().includes('delivery') ||
       destino.toLowerCase().includes('domicilio');
 
+    destino = this.cleanDestinationInput(destino, isMotorizado);
+
     const metodoEnvioNombre = isMotorizado ? 'Motorizado Local' : 'Agencia Shalom Nacional';
     const metodoEnvioCodigo: 'shalom' | 'motorizado' = isMotorizado ? 'motorizado' : 'shalom';
 
     if (!clienteDni || clienteDni.length < 8) {
-      const dniMatch = textTrimmed.match(/(?:DNI|doc|documento|ce)\s*[:#]?\s*([0-9A-Za-z]{8,12})\b|\b([0-9]{8})\b/i);
+      const dniMatch = textTrimmed.match(/(?:DNI|doc|documento|ce)\s*(?:\/\s*(?:doc|ce))?(?:\s*recojo)?\s*[:#*]?\s*([0-9A-Za-z]{8,12})\b|\b([0-9]{8})\b/i);
       const rawMatchedDni = dniMatch ? (dniMatch[1] || dniMatch[2] || '') : '';
       if (rawMatchedDni) clienteDni = this.normalizeDni(rawMatchedDni);
     }
 
     if (!clienteTelefono || clienteTelefono.length < 9) {
-      const phoneMatch = textTrimmed.match(/(?:cel|celular|tel[eé]fono|tel|whatsapp|wa|ws)?\s*[:#]?\s*(?:\+?51[\s-]*)?(9(?:[\s-]?\d){8})\b/i);
+      const phoneMatch = textTrimmed.match(/(?:cel|celular|tel[eé]fono|tel|whatsapp|wa|ws)?\s*[:#*]?\s*(?:\+?51[\s-]*)?(9(?:[\s-]?\d){8})\b/i);
       if (phoneMatch && phoneMatch[1]) {
         clienteTelefono = this.normalizePhone(phoneMatch[1]).display;
       }
     }
 
-    if (!clienteNombre || clienteNombre.toLowerCase() === 'clienta' || clienteNombre.toLowerCase() === 'cliente') {
-      const nameMatch = textTrimmed.match(/(?:para|cliente|nombre)\s*[:#]?\s*([A-Za-záéíóúÁÉÍÓÚñÑ\s]{3,40}?)(?=\s*(?:\n|DNI|doc|cel|tel|destino|con|de|\d))/i);
+    if (!clienteNombre || this.isInvalidCustomerName(clienteNombre)) {
+      const cleanForName = textTrimmed
+        .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+        .replace(/[*_~`]/g, '');
+      const nameMatch = cleanForName.match(
+        /(?:destinatari[oa]|cliente|clienta|a\s+nombre\s+de|nombre(?:\s+completo|\s+y\s+apellidos?)?|nombres(?:\s+y\s+apellidos?)?|consignad[oa]|para)\s*[:#\-]\s*([A-Za-záéíóúÁÉÍÓÚñÑ.\s]{3,55}?)(?=\s*(?:\r?\n|DNI|doc|cel|tel|whatsapp|destino|agencia|\d|$))/i
+      );
       if (nameMatch && nameMatch[1]) {
-        clienteNombre = nameMatch[1].trim();
+        const cand = this.sanitizeCustomerName(nameMatch[1]);
+        if (!this.isInvalidCustomerName(cand)) {
+          clienteNombre = cand;
+        }
       }
     }
 
     if (!destino) {
-      const destMatch = textTrimmed.match(/(?:destino|agencia|direcci[oó]n|para|enviar a|sede)\s*[:#]?\s*([A-Za-záéíóúÁÉÍÓÚñÑ0-9\s,.-]{3,60})/i);
+      const cleanForDest = textTrimmed
+        .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+        .replace(/[*_~`]/g, '');
+      const destMatch = cleanForDest.match(/(?:destino\s*\/?\s*agencia|agencia\s+shalom|destino|agencia|direcci[oó]n|enviar\s+a|sede)\s*[:#\-]?\s*([A-Za-záéíóúÁÉÍÓÚñÑ0-9\s,./()-]{3,90})/i);
       if (destMatch && destMatch[1]) {
-        destino = destMatch[1].trim();
+        destino = this.cleanDestinationInput(destMatch[1], isMotorizado);
       }
     }
 
     const missingList: string[] = [];
-    if (!clienteNombre || ['clienta', 'cliente'].includes(clienteNombre.toLowerCase())) {
+    if (!clienteNombre || this.isInvalidCustomerName(clienteNombre)) {
       missingList.push('• Nombre completo de la clienta');
     }
     if (!clienteDni || clienteDni.length < 8) {
@@ -1009,9 +1183,21 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
   }
 
   private static tryParseStructuredOrderDirect(text: string): Record<string, any> | null {
+    // Limpiar emojis, separadores decorativos y formato markdown de WhatsApp antes de parsear
+    const cleanedFullText = String(text || '')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+      .replace(/[*_~`•▪▸►◆◇★☆]/g, '')
+      .replace(/[━─═-]{4,}/g, '\n');
+
     // Normalizar texto: aceptar separadores por salto de línea o comas
-    const normalizedText = text.replace(/[,;]\s*(?=(?:dni|ce|doc|tel|cel|whatsapp|agencia|destino|ref|para)\b)/gi, '\n');
-    const rawLines = normalizedText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const normalizedText = cleanedFullText.replace(
+      /[,;]\s*(?=(?:dni|ce|doc|tel|cel|whatsapp|agencia|destino|ref|para|nombre|cliente|destinatario)\b)/gi,
+      '\n'
+    );
+    const rawLines = normalizedText
+      .split(/\r?\n/)
+      .map(l => l.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
     if (rawLines.length === 0) return null;
 
     let clienteNombre = '';
@@ -1020,32 +1206,92 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     let destino = '';
     let referencia = '';
     let prendasBordado = '';
+    let explicitMetodo: 'SHALOM' | 'MOTORIZADO' | null = null;
 
-    // Pasada 1: Extraer líneas con etiquetas explícitas (clave: valor o clave - valor)
+    const isReceiptBoilerplateLine = (line: string): boolean => {
+      const l = line
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+      if (!l || l.length <= 2) return true;
+      return (
+        /^(?:registra(?:r)?\s*[:\-]?\s*)?(?:!|¡)?\s*hola\b/.test(l) ||
+        /\bcomprobante\s+(?:oficial\s+)?de\s+(?:envio|pedido)\b/.test(l) ||
+        /\bhe\s+encontrado\s+el\s+comprobante\b/.test(l) ||
+        /\baqui\s+(?:dejo|tienes)\b/.test(l) ||
+        /\bgracias\s+por\s+la\s+confianza\b/.test(l) ||
+        /^(?:codigo\s*\/?\s*orden|orden|codigo\s+de\s+seguimiento|fecha\s+(?:de\s+envio|programada)|clave(?:\s+de\s+recojo)?|estado(?:\s+de\s+envio)?|guia(?:\s+shalom)?)\s*[:\-]/.test(l) ||
+        /^#?[a-z]{3}-20\d{2}-\d{3,5}$/i.test(l)
+      );
+    };
+
+    // Pasada 1: Extraer líneas con etiquetas explícitas (soportando valor en la misma línea o en la siguiente)
     const unconsumedLines: string[] = [];
-    for (const line of rawLines) {
-      const cleanLine = line.trim();
-      const m = cleanLine.match(/^([A-Za-záéíóúÁÉÍÓÚñÑ\s/.-]{2,25})\s*[:\-]\s*(.+)$/);
+    for (let idx = 0; idx < rawLines.length; idx++) {
+      const cleanLine = rawLines[idx].trim();
+      if (isReceiptBoilerplateLine(cleanLine)) continue;
+
+      // Caso especial: etiqueta de sección sola en una línea (ej: "Destino / Agencia:" seguido de la agencia abajo)
+      const headerOnly = cleanLine.match(/^([A-Za-záéíóúÁÉÍÓÚñÑ\s/.-]{2,32})\s*:\s*$/);
+      if (headerOnly && idx + 1 < rawLines.length) {
+        const key = headerOnly[1].toLowerCase().replace(/\s+/g, ' ').trim();
+        const nextVal = rawLines[idx + 1].trim();
+        if (nextVal && !isReceiptBoilerplateLine(nextVal)) {
+          if (/^(destino(?:\s*\/\s*agencia)?|agencia(?:\s+shalom)?|direcci[oó]n|sede|sucursal|lugar)$/.test(key)) {
+            destino = nextVal;
+            idx++;
+            continue;
+          }
+          if (/^(nombre(?:\s+completo|\s+y\s+apellidos?)?|nombres?(?:\s+y\s+apellidos?)?|destinatari[oa]|cliente|clienta|a\s+nombre\s+de|datos)$/.test(key)) {
+            const cand = this.sanitizeCustomerName(nextVal);
+            if (!this.isInvalidCustomerName(cand)) {
+              clienteNombre = cand;
+              idx++;
+              continue;
+            }
+          }
+        }
+      }
+
+      const m = cleanLine.match(/^([A-Za-záéíóúÁÉÍÓÚñÑ\s/.-]{2,32})\s*[:\-]\s*(.+)$/);
       if (m) {
-        const key = m[1].toLowerCase().trim();
+        const key = m[1]
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
         const val = m[2].trim();
-        if (/^(nombre|destinatario|cliente|consignado|para|nombre completo)$/.test(key)) {
-          clienteNombre = val;
+        if (/^(?:a\s+nombre\s+de|nombres?(?:\s+completos?|\s+y\s+apellidos?)?|y\s+apellidos?|apellidos?(?:\s+y\s+nombres?)?|destinatari[oa]|clientes?|consignad[oa]|recibe|datos|para)$/.test(key)) {
+          const cand = this.sanitizeCustomerName(val);
+          if (!this.isInvalidCustomerName(cand)) {
+            clienteNombre = cand;
+          }
           continue;
-        } else if (/^(dni|ce|documento|doc|dni\/ce|carnet|cedula|c\.e)$/.test(key)) {
+        } else if (/^(?:dni|ce|documento|doc|dni\s*\/\s*ce|dni\s*\/\s*doc|dni\s*\/\s*ce\s*recojo|carnet|cedula|c\.e)$/.test(key)) {
           clienteDni = val;
           continue;
-        } else if (/^(cel|celular|tel|telefono|teléfono|whatsapp|wa|ws|movil|móvil)$/.test(key)) {
+        } else if (/^(?:cel|celular|tel|telefono|whatsapp|wa|ws|movil|numero|nro)$/.test(key)) {
           clienteTelefono = val;
           continue;
-        } else if (/^(destino|agencia|direccion|dirección|sede|envio|envío|sucursal|lugar)$/.test(key)) {
-          destino = val;
+        } else if (/^(?:modalidad|tipo\s+de\s+envio|envio\s+por|courier|transporte)$/.test(key)) {
+          if (/motorizado|delivery|domicilio/i.test(val)) explicitMetodo = 'MOTORIZADO';
+          else if (/shalom/i.test(val)) explicitMetodo = 'SHALOM';
           continue;
-        } else if (/^(ref|referencia|obs|observacion|observación)$/.test(key)) {
+        } else if (/^(?:destino(?:\s*\/\s*agencia)?|agencia(?:\s+shalom)?|direccion|sede|sucursal|lugar)$/.test(key)) {
+          // Si ya tenemos una agencia Shalom explícita, no pisarla con dirección personal; si llega "Agencia Shalom", priorizarla
+          if (!destino || /shalom/i.test(key) || /shalom/i.test(val)) {
+            destino = val;
+          }
+          continue;
+        } else if (/^(?:ref|referencia|obs|observacion|observaciones|nota|notas)$/.test(key)) {
           referencia = val;
           continue;
-        } else if (/^(prenda|prendas|bordado|producto|productos|detalle|detalles|items)$/.test(key)) {
+        } else if (/^(?:prenda|prendas|bordado|producto|productos|detalle|detalles|items)$/.test(key)) {
           prendasBordado = val;
+          continue;
+        } else if (/^(?:codigo|orden|codigo\s*\/\s*orden|fecha|fecha\s+de\s+envio|fecha\s+programada|clave|estado|guia)$/.test(key)) {
           continue;
         }
       }
@@ -1056,9 +1302,9 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     if (!clienteTelefono) {
       for (let i = 0; i < unconsumedLines.length; i++) {
         const line = unconsumedLines[i];
-        const phoneMatch = line.match(/(?:(?:cel|celular|tel|telefono|wa|ws|whatsapp)\s*[:#]?\s*)?(?:(?:\+?51[\s-]*)|\(51\)\s*)?(9\d{8})\b/i);
+        const phoneMatch = line.match(/(?:(?:cel|celular|tel|tel[eé]fono|wa|ws|whatsapp)\s*[:#]?\s*)?(?:(?:\+?51[\s-]*)|\(51\)\s*)?(9(?:[\s-]?\d){8})\b/i);
         if (phoneMatch) {
-          clienteTelefono = phoneMatch[1];
+          clienteTelefono = phoneMatch[1].replace(/\D/g, '');
           const rem = line.replace(phoneMatch[0], '').trim();
           if (!rem || rem.length < 3) {
             unconsumedLines.splice(i, 1);
@@ -1075,7 +1321,7 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
     if (!clienteDni) {
       for (let i = 0; i < unconsumedLines.length; i++) {
         const line = unconsumedLines[i];
-        const labeledDni = line.match(/(?:dni|ce|doc|documento|carnet|c\.e)\s*[:#]?\s*([0-9A-Za-z]{8,12})\b/i);
+        const labeledDni = line.match(/(?:dni|ce|doc|documento|carnet|c\.e)(?:\s*\/\s*(?:ce|doc))?(?:\s*recojo)?\s*[:#]?\s*([0-9A-Za-z]{8,12})\b/i);
         if (labeledDni) {
           clienteDni = labeledDni[1];
           const rem = line.replace(labeledDni[0], '').trim();
@@ -1112,22 +1358,16 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
       }
     }
 
-    // Pasada 5: Nombre del cliente (línea alfabética de 2 a 6 palabras sin números ni términos de agencia)
+    // Pasada 5: Nombre del cliente (línea alfabética de 2 a 6 palabras validada con isInvalidCustomerName)
     if (!clienteNombre) {
       for (let i = 0; i < unconsumedLines.length; i++) {
         const line = unconsumedLines[i];
-        const cleanCand = line.replace(/^(para|cliente|destinatario|nombre|registra(?:r)?(?:\s+a)?)\s*[:#]?\s*/i, '').trim();
+        const cleanCand = this.sanitizeCustomerName(line);
         const lower = cleanCand.toLowerCase();
         if (
           !cleanCand ||
-          cleanCand.length < 3 ||
-          cleanCand.length > 55 ||
-          /\d/.test(cleanCand) ||
-          /^(shalom|motorizado|delivery|agencia|pedido|nuevo|hola|gracias|por favor)$/i.test(cleanCand) ||
-          lower.includes('shalom') ||
-          lower.includes('agencia') ||
-          lower.includes('motorizado') ||
-          /\b(av|calle|jr|mz|lote|dpto|piso|frente)\b/i.test(lower)
+          this.isInvalidCustomerName(cleanCand) ||
+          /\b(av|calle|jr|mz|lote|dpto|piso|frente|urb|aa\.?hh)\b/i.test(lower)
         ) {
           continue;
         }
@@ -1140,33 +1380,46 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
       }
     }
 
-    // Pasada 6: Todo lo restante es el Destino y Referencia
+    // Pasada 6: Destino (priorizar mención explícita de SHALOM sobre direcciones personales ruidosas)
     if (!destino) {
-      const destParts: string[] = [];
-      for (const line of unconsumedLines) {
-        if (/^(registrar|registra|nuevo pedido|pedido|hola|buenas|buenas tardes|buenos dias|encomi|por favor)\b/i.test(line)) {
-          continue;
+      const shalomLine = unconsumedLines.find(l => /\bshalom\b/i.test(l));
+      if (shalomLine) {
+        destino = shalomLine.replace(/^(?:destino|agencia|sede|env[ií]o|sucursal|lugar)\s*[:#\-]?\s*/i, '').trim();
+      } else {
+        const destParts: string[] = [];
+        for (const line of unconsumedLines) {
+          if (/^(registrar|registra|nuevo pedido|pedido|hola|buenas|buenas tardes|buenos dias|encomi|por favor)\b/i.test(line)) {
+            continue;
+          }
+          const cleanL = line.replace(/^(destino|agencia|direcci[oó]n|sede|env[ií]o|sucursal|lugar)\s*[:#\-]?\s*/i, '').trim();
+          if (cleanL) destParts.push(cleanL);
         }
-        const cleanL = line.replace(/^(destino|agencia|direccion|dirección|sede|envio|envío|sucursal|lugar)\s*[:#]?\s*/i, '').trim();
-        if (cleanL) destParts.push(cleanL);
-      }
-      if (destParts.length > 0) {
-        destino = destParts.join(' ').trim();
+        if (destParts.length > 0) {
+          destino = destParts.join(' ').trim();
+        }
       }
     }
 
     const dniNorm = this.normalizeDni(clienteDni);
     const phoneNorm = this.normalizePhone(clienteTelefono).display;
+    const lowerAll = cleanedFullText.toLowerCase();
+    const isMotorizado =
+      explicitMetodo === 'MOTORIZADO' ||
+      (explicitMetodo !== 'SHALOM' &&
+        (/\b(motorizado|delivery|domicilio)\b/i.test(lowerAll) ||
+          /\b(motorizado|delivery|domicilio)\b/i.test(destino.toLowerCase())));
 
-    // Se requieren obligatoriamente los 4 datos mínimos
-    if (!clienteNombre || dniNorm.length < 8 || phoneNorm.length < 9 || !destino) {
+    destino = this.cleanDestinationInput(destino, isMotorizado);
+
+    // Si el destino sigue demasiado ruidoso para Shalom (y no es un formato oficial "Agencia Shalom:"), delegar al extractor IA rápido
+    if (!isMotorizado && destino.length > 95 && !/^agencia\s+shalom\s*:/i.test(destino)) {
       return null;
     }
 
-    const lowerAll = text.toLowerCase();
-    const isMotorizado =
-      /\b(motorizado|delivery|domicilio)\b/i.test(lowerAll) ||
-      /\b(motorizado|delivery|domicilio)\b/i.test(destino.toLowerCase());
+    // Se requieren obligatoriamente los 4 datos mínimos y un nombre 100% válido
+    if (!clienteNombre || this.isInvalidCustomerName(clienteNombre) || dniNorm.length < 8 || phoneNorm.length < 9 || !destino) {
+      return null;
+    }
 
     const metodoEnvio: 'SHALOM' | 'MOTORIZADO' = isMotorizado ? 'MOTORIZADO' : 'SHALOM';
 
@@ -1198,16 +1451,18 @@ ${formattedDelivered || '(No hay pedidos entregados recientes)'}
       if (!parsed) {
         const fastSystemPrompt = `Eres un extractor ultrarrápido de pedidos de ComiKids. Analiza el mensaje y responde ÚNICAMENTE con JSON válido (sin markdown):
 {"isRegistration":boolean,"metodoEnvio":"SHALOM"|"MOTORIZADO"|null,"clienteNombre":string|null,"clienteDni":string|null,"clienteTelefono":string|null,"destino":string|null,"referencia":string|null,"prendasBordado":string|null}
-Reglas:
+Reglas ESTRICTAS:
 - isRegistration=true SOLO si el mensaje pide registrar un nuevo pedido o envía datos de un cliente para despacho. Si pregunta estado, busca o modifica un pedido existente, devuelve isRegistration=false.
-- metodoEnvio="MOTORIZADO" si dice motorizado/delivery/domicilio o dirección urbana de Lima; "SHALOM" si dice shalom/agencia/provincia o no parece delivery urbano.
+- clienteNombre: ÚNICAMENTE el nombre y apellidos reales de la persona, SIN emojis, SIN asteriscos, SIN etiquetas ("Destinatario:", "Cliente:", "Nombre:", "A nombre de:"). JAMÁS pongas encabezados como "COMPROBANTE OFICIAL DE ENVÍO", "Envío a ...", ni saludos. Si no hay nombre real de persona, devuelve null.
+- metodoEnvio="MOTORIZADO" si dice motorizado/delivery/domicilio o dirección urbana de Lima sin mencionar Shalom; "SHALOM" si dice shalom/agencia/provincia.
+- destino: si es SHALOM y el mensaje trae tanto la dirección personal del cliente como una agencia Shalom (ej: "Dirección av ancon 678 ... SHALOM Zapallal"), pon en destino SOLO el nombre de la agencia Shalom (ej: "Zapallal").
 - clienteTelefono: solo 9 dígitos peruanos (sin +51). clienteDni: 8-12 dígitos/CE.`;
 
         const aiRes = await queryCopilotWithUsage(fastSystemPrompt, textTrimmed, {
           temperature: 0.0,
           maxTokens: 320,
-          timeoutMs: 5000,
-          modelOverride: 'google/gemini-2.5-flash',
+          timeoutMs: 6000,
+          modelOverride: 'google/gemini-2.5-flash-lite',
         });
         tokensUsed = aiRes.tokensUsed || 250;
 
@@ -1291,7 +1546,11 @@ Reglas:
         await redisClient.del(sessionKey);
         await redisClient.del(pendingAuthKey);
         await redisClient.del(`copilot:pending_agency_choice:${cleanPhone}`);
-        const switchMenuMsg = `🔄 *Cambio de Cuenta de Sub-QR y Base de Datos*\n\nSelecciona la cuenta de empresa a la que deseas conectarte:\n\n1️⃣ Escribe *COMIKIDS* (o *1*) ➔ Sub-QR Comikids Pijamas (+51 927 781 412)\n2️⃣ Escribe *MATRIX* (o *2*) ➔ Sub-QR Estephano Matrix (+51 963 097 546)\n\n💬 *Responde con el nombre o número de tu cuenta:*`;
+        const switchAccounts = await this.getAvailableAccounts();
+        const switchListText = switchAccounts
+          .map((acc, i) => `${i + 1}️⃣ Escribe *${acc.code}* (o *${i + 1}*) ➔ ${acc.displayName} (+${acc.ownerPhone})`)
+          .join('\n');
+        const switchMenuMsg = `🔄 *Cambio de Cuenta de Sub-QR y Base de Datos*\n\nSelecciona la cuenta de empresa a la que deseas conectarte:\n\n${switchListText}\n\n💬 *Responde con el nombre o número de tu cuenta:*`;
         await EvolutionService.sendWhatsAppMessage(masterInstance, remoteJid, switchMenuMsg);
         return switchMenuMsg;
       }
@@ -1404,14 +1663,14 @@ Reglas:
           };
           await redisClient.set(pendingAuthKey, JSON.stringify(pendingData), 'EX', 600);
 
-          const directPassMsg = `👋 *¡Hola! Bienvenido al Copiloto Encomi AI (encomi.vercel.app)*\n\n🏢 *Línea Oficial:* ${singleAcc.displayName} (+${singleAcc.ownerPhone})\n\n🔒 Por favor ingresa la *Contraseña de Administrador* para acceder a la base de datos de pedidos:`;
+          const directPassMsg = `👋 *¡Hola! Bienvenido al Copiloto Encomi AI (https://encomi.89.117.73.97.sslip.io)*\n\n🏢 *Línea Oficial:* ${singleAcc.displayName} (+${singleAcc.ownerPhone})\n\n🔒 Por favor ingresa la *Contraseña de Administrador* para acceder a la base de datos de pedidos:`;
           await EvolutionService.sendWhatsAppMessage(masterInstance, remoteJid, directPassMsg);
           return directPassMsg;
         }
 
         // Mostrar listado dinámico de cuentas activas
         const listText = accountsList.map((acc, i) => `${i + 1}️⃣ Escribe *${acc.code}* (o *${i + 1}*) ➔ ${acc.displayName} (+${acc.ownerPhone})`).join('\n');
-        const authRequestMsg = `👋 *¡Hola! Bienvenido al Copiloto Encomi AI (encomi.vercel.app)*\n\n🔒 Selecciona la cuenta de tu empresa para autorizar el acceso a tu Base de Datos:\n\n${listText}\n\n💬 *Responde con el nombre o número de tu cuenta:*`;
+        const authRequestMsg = `👋 *¡Hola! Bienvenido al Copiloto Encomi AI (https://encomi.89.117.73.97.sslip.io)*\n\n🔒 Selecciona la cuenta de tu empresa para autorizar el acceso a tu Base de Datos:\n\n${listText}\n\n💬 *Responde con el nombre o número de tu cuenta:*`;
         await EvolutionService.sendWhatsAppMessage(masterInstance, remoteJid, authRequestMsg);
         return authRequestMsg;
       }
@@ -1525,7 +1784,7 @@ Reglas:
       const currentTokenUsage = await this.getDailyTokenUsage(sessionData.accountCode);
       if (currentTokenUsage >= DAILY_TOKEN_LIMIT) {
         console.warn(`[COPILOT TOKENS LIMIT] Cuenta ${sessionData.accountCode} superó el límite diario (${currentTokenUsage} >= ${DAILY_TOKEN_LIMIT})`);
-        const limitMsg = `⚠️ *Límite Diario de IA Alcanzado (${currentTokenUsage.toLocaleString()} / ${DAILY_TOKEN_LIMIT.toLocaleString()} tokens)*\n\nTu cuenta *${sessionData.displayName}* ha llegado al consumo máximo diario permitido de 2M tokens para el Copiloto Encomi AI.\n\n🔄 Tu cuota se reiniciará automáticamente a la medianoche (00:00 hora Perú). Puedes continuar gestionando tus pedidos en el panel web: https://encomi.vercel.app`;
+        const limitMsg = `⚠️ *Límite Diario de IA Alcanzado (${currentTokenUsage.toLocaleString()} / ${DAILY_TOKEN_LIMIT.toLocaleString()} tokens)*\n\nTu cuenta *${sessionData.displayName}* ha llegado al consumo máximo diario permitido de 2M tokens para el Copiloto Encomi AI.\n\n🔄 Tu cuota se reiniciará automáticamente a la medianoche (00:00 hora Perú). Puedes continuar gestionando tus pedidos en el panel web: https://encomi.89.117.73.97.sslip.io`;
         await EvolutionService.sendWhatsAppMessage(masterInstance, remoteJid, limitMsg);
         return limitMsg;
       }

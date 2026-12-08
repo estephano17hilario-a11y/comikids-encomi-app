@@ -87,6 +87,7 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshQueuedRef = useRef(false);
   const debounceTimerRef = useRef<number | null>(null);
+  const lastTallerConfigFetchRef = useRef<{ empresaId: string; at: number }>({ empresaId: '', at: 0 });
 
   const deliveredCount = pedidos.filter(p => p.estado_envio === 'entregado').length;
   const companyAchievements = ordersService.getCompanyAchievements(deliveredCount);
@@ -155,10 +156,21 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
       knownOrderIdsRef.current = new Set(fetched.map(p => p.id));
 
-      // Sincronizar configuración del taller en la nube para la empresa activa
-      const remoteTallerConfig = await ordersService.fetchTallerConfig(activeEmpresaId, currentEmpresa);
-      if (remoteTallerConfig) {
-        setTallerConfig(remoteTallerConfig);
+      // Sincronizar configuración del taller en la nube con caché de 2 min (Realtime la actualiza al instante si cambia)
+      const configEmpresaKey = activeEmpresaId || 'empresa-master-comikids';
+      const shouldFetchTallerConfig =
+        lastTallerConfigFetchRef.current.empresaId !== configEmpresaKey ||
+        Date.now() - lastTallerConfigFetchRef.current.at > 120_000;
+      if (shouldFetchTallerConfig) {
+        try {
+          const remoteTallerConfig = await ordersService.fetchTallerConfig(activeEmpresaId, currentEmpresa);
+          if (remoteTallerConfig) {
+            setTallerConfig(remoteTallerConfig);
+            lastTallerConfigFetchRef.current = { empresaId: configEmpresaKey, at: Date.now() };
+          }
+        } catch (cfgErr) {
+          console.warn('Aviso cargando taller_config:', cfgErr);
+        }
       }
     } finally {
       setLoading(false);
@@ -205,13 +217,17 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     NativeNotificationService.requestPermissions();
     refreshData();
 
-    // Eventos de entrada/salida de la app (cambio de visibilidad y focus)
+    // Eventos de entrada/salida de la app (cambio de visibilidad, focus y reconexión de red)
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         scheduleRefresh(150);
       }
     };
+    const handleOnline = () => {
+      scheduleRefresh(200);
+    };
     window.addEventListener('focus', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // BroadcastChannel para sincronización instantánea (0ms) entre pestañas y dispositivos
@@ -249,7 +265,11 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }, pollMs);
 
     const belongsToActiveEmpresa = (row: any) =>
-      !row?.empresa_id || !activeEmpresaId || row.empresa_id === activeEmpresaId || role !== 'empresa';
+      !row?.empresa_id ||
+      !activeEmpresaId ||
+      row.empresa_id === activeEmpresaId ||
+      (activeEmpresaId === 'empresa-master-comikids' && String(row.empresa_id).toLowerCase().includes('comikids')) ||
+      role !== 'empresa';
 
     // Supabase Realtime Channel
     let activeChannel: any = null;
@@ -262,17 +282,17 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           { event: 'INSERT', schema: 'public', table: 'pedidos' },
           async (payload) => {
             const newP = payload.new as Pedido;
-            if (!newP?.empresa_id || newP.empresa_id === activeEmpresaId) {
+            if (newP && belongsToActiveEmpresa(newP)) {
+              knownOrderIdsRef.current.add(newP.id);
+              setPedidos(prev => [newP, ...prev.filter(p => p.id !== newP.id)]);
               soundService.playNewOrderAlert();
-              scheduleRefresh(100);
-              if (newP) {
-                setLatestNewOrder(newP);
-                NativeNotificationService.notifyNewOrder(
-                  newP.codigo_seguimiento,
-                  newP.usuario?.nombre_completo || 'Cliente',
-                  newP.destino_detalle || 'Destino'
-                );
-              }
+              setLatestNewOrder(newP);
+              NativeNotificationService.notifyNewOrder(
+                newP.codigo_seguimiento,
+                newP.usuario?.nombre_completo || 'Cliente',
+                newP.destino_detalle || 'Destino'
+              );
+              scheduleRefresh(150);
             }
           }
         )
@@ -306,6 +326,7 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
     return () => {
       window.removeEventListener('focus', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(fastSyncInterval);
       if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);

@@ -58,18 +58,25 @@ export class WebhookController {
         try {
           await redisClient.del(`copilot:qr:${instance}`);
 
-          // Consultar el número real que se acaba de conectar / reemplazar
-          const instInfo = await EvolutionService.getTenantStatus(instance);
-          if (instInfo.ownerPhone) {
-            console.log(`[CONNECTION WEBHOOK] ✓ Teléfono emisor actualizado a +${instInfo.ownerPhone} para instancia "${instance}"`);
-            await supabaseAdmin
-              .from('taller_config')
-              .update({
-                copilot_owner_phone: instInfo.ownerPhone,
-                whatsapp_pedidos: instInfo.ownerPhone,
-                celular_taller: `+${instInfo.ownerPhone}`,
-              })
-              .or(`copilot_sub_instance.eq.${instance},copilot_sub_instance.eq.${instance.replace(/^tenant_/, '')}`);
+          // Consultar el número real que se acaba de conectar / reemplazar (solo sub-instancias de tienda)
+          const lowerConnInst = instance.trim().toLowerCase();
+          const isMasterConnInst =
+            lowerConnInst === 'main_bot' ||
+            lowerConnInst === 'comikids_whatsapp' ||
+            lowerConnInst === (env.EVOLUTION_INSTANCE_NAME || 'comikids_whatsapp').trim().toLowerCase();
+          if (!isMasterConnInst) {
+            const instInfo = await EvolutionService.getTenantStatus(instance);
+            if (instInfo.ownerPhone) {
+              console.log(`[CONNECTION WEBHOOK] ✓ Teléfono emisor actualizado a +${instInfo.ownerPhone} para instancia "${instance}"`);
+              await supabaseAdmin
+                .from('taller_config')
+                .update({
+                  copilot_owner_phone: instInfo.ownerPhone,
+                  whatsapp_pedidos: instInfo.ownerPhone,
+                  celular_taller: `+${instInfo.ownerPhone}`,
+                })
+                .or(`copilot_sub_instance.eq.${instance},copilot_sub_instance.eq.${instance.replace(/^tenant_/, '')}`);
+            }
           }
         } catch (syncErr) {
           console.warn('[CONNECTION WEBHOOK SYNC ERROR]', syncErr);
@@ -108,7 +115,11 @@ export class WebhookController {
           continue;
         }
 
-        const senderNumber = remoteJid.replace('@s.whatsapp.net', '');
+        const rawAltJid = (msgItem.key as any)?.remoteJidAlt as string | undefined;
+        const effectiveJid = remoteJid.endsWith('@lid') && rawAltJid && rawAltJid.includes('@s.whatsapp.net')
+          ? rawAltJid
+          : remoteJid;
+        const senderNumber = effectiveJid.replace('@s.whatsapp.net', '').replace(/\D/g, '');
         const queryText =
           msgItem.message?.conversation ||
           msgItem.message?.extendedTextMessage?.text ||

@@ -768,10 +768,10 @@ export class ShalomApiService {
           };
         }
 
-        const serie = data.serie || rawData.serie || 'V204';
         const rawGuia = data.guia || data.guide_number || data.numero_guia || rawData.guia;
-        // Solo asignar número de guía si es una guía real emitida, nunca 'SH-OK'
-        const guideNumber = rawGuia ? (serie && !String(rawGuia).includes('-') ? `${serie}-${rawGuia}` : String(rawGuia)) : (data.guide_number || data.numero_guia || undefined);
+        // Solo asignar número de guía limpio sin prefijo V204- si es una guía real emitida, nunca 'SH-OK'
+        const rawGuideResolved = rawGuia ? String(rawGuia) : (data.guide_number || data.numero_guia || '');
+        const guideNumber = rawGuideResolved ? rawGuideResolved.replace(/\bV\d{3}[-_]\s*/gi, '').trim() : undefined;
         const trackingCode = data.codigo || data.tracking_code || data.codigo_rastreo || String(oseId);
 
         return {

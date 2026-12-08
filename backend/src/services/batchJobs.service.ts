@@ -3,7 +3,12 @@ import { env } from '../config/env.js';
 import { redisClient } from '../config/redis.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { ShalomController } from '../controllers/shalom.controller.js';
-import { buildShalomGuideWhatsAppCaption, normalizeShalomDeclaracionJurada } from '../utils/shalomFormatters.js';
+import {
+  buildShalomGuideWhatsAppCaption,
+  buildCleanShalomGuideFileName,
+  normalizeShalomDeclaracionJurada,
+  stripShalomSeriePrefix,
+} from '../utils/shalomFormatters.js';
 import { TenantController } from '../controllers/tenant.controller.js';
 import { EvolutionService } from './evolution.service.js';
 
@@ -509,10 +514,7 @@ class BatchJobsManager {
         const rawData = apiRes.data || {};
         const oseId = rawData.ose_id || rawData.id;
         const rawGuia = rawData.guide_number || rawData.numero_guia || rawData.guia;
-        const serie = rawData.serie || 'V204';
-        const fullGuia = rawGuia
-          ? (serie && !String(rawGuia).includes('-') ? `${serie}-${rawGuia}` : String(rawGuia))
-          : undefined;
+        const fullGuia = rawGuia ? stripShalomSeriePrefix(String(rawGuia)) : undefined;
         const trackingCode = rawData.tracking_code || rawData.codigo || (oseId ? String(oseId) : undefined);
 
         if (apiRes.success && (oseId || (fullGuia && !fullGuia.startsWith('SH-') && fullGuia !== 'S/G'))) {
@@ -886,9 +888,17 @@ class BatchJobsManager {
         individualPickupCode = input.pickupCode || '0808';
       }
 
+      const cleanGuideNumber = stripShalomSeriePrefix(guideNumber) || guideNumber;
+      const finalFileName = buildCleanShalomGuideFileName({
+        fileName: formattedFileName,
+        customerName: order.customerName,
+        guideNumber: cleanGuideNumber,
+        fallbackId: clientDni || phoneClean.slice(-9),
+      });
+
       const messageCaption = buildShalomGuideWhatsAppCaption({
         customerName: order.customerName,
-        guideNumber: guideNumber || 'Oficial',
+        guideNumber: cleanGuideNumber || 'Oficial',
         pickupCode: individualPickupCode,
         agencyName: order.agencyName,
       });
@@ -909,7 +919,7 @@ class BatchJobsManager {
         if (sentWithPdf && pdfToSend) {
           await EvolutionService.sendWhatsAppMedia(userSenderInstance, phoneClean, pdfToSend, {
             caption: messageCaption,
-            fileName: formattedFileName,
+            fileName: finalFileName,
             mediaType: 'document',
             mimeType: 'application/pdf',
           });

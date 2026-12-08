@@ -83,6 +83,52 @@ export function formatShortShalomAgency(raw?: string | null): string {
 }
 
 /**
+ * Quita el prefijo de serie interno de Shalom (ej. "V204-" o "V204_") del número de guía o nombre de archivo.
+ */
+export function stripShalomSeriePrefix(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\bV\d{3}[-_]\s*/gi, '')
+    .replace(/^[-_\s]+|[-_\s]+$/g, '')
+    .replace(/_{2,}/g, '_')
+    .trim();
+}
+
+/**
+ * Construye un nombre de archivo PDF limpio para la guía de Shalom sin el prefijo V204.
+ */
+export function buildCleanShalomGuideFileName(params: {
+  fileName?: string | null;
+  customerName?: string | null;
+  guideNumber?: string | null;
+  fallbackId?: string | null;
+}): string {
+  const existing = String(params.fileName || '').trim();
+  if (existing) {
+    const cleaned = existing
+      .replace(/[_-]?V\d{3}[_-]?/gi, '_')
+      .replace(/_{2,}/g, '_')
+      .replace(/_\.pdf$/i, '.pdf')
+      .replace(/^_/, '');
+    if (cleaned && cleaned.toLowerCase().endsWith('.pdf')) {
+      return cleaned;
+    }
+  }
+
+  const safeName = String(params.customerName || 'Cliente')
+    .trim()
+    .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 35) || 'Cliente';
+  const cleanGuide = stripShalomSeriePrefix(params.guideNumber);
+  const suffix = cleanGuide && cleanGuide !== 'S/G' && !cleanGuide.startsWith('SH-')
+    ? cleanGuide.replace(/[^a-zA-Z0-9-]+/g, '')
+    : String(params.fallbackId || '').replace(/[^a-zA-Z0-9-]+/g, '');
+
+  return suffix ? `Guia_Shalom_${safeName}_${suffix}.pdf` : `Guia_Shalom_${safeName}.pdf`;
+}
+
+/**
  * Construye el mensaje corto, claro y estructurado para entregar la guía oficial de Shalom por WhatsApp.
  * Empieza con flechas arriba apuntando al archivo PDF adjunto, seguido del título GUÍA DE SHALOM y más flechas.
  */
@@ -93,7 +139,7 @@ export function buildShalomGuideWhatsAppCaption(params: {
   agencyName?: string | null;
 }): string {
   const name = (params.customerName || 'clienta').trim();
-  const guide = (params.guideNumber || 'Oficial').trim();
+  const guide = stripShalomSeriePrefix(params.guideNumber) || 'Oficial';
   const pin = (params.pickupCode || '0808').trim();
   const agency = formatShortShalomAgency(params.agencyName);
 

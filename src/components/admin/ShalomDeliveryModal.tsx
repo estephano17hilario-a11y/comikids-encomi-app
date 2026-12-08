@@ -280,10 +280,11 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
           if (!pickupCode) setPickupCode(meta.pickupCode);
         }
         if (meta.guia && meta.guia !== 'S/G' && !meta.guia.startsWith('SH-')) {
-          item.guideNumber = meta.guia;
-          item.manualGuideInput = meta.guia;
+          const cleanGuia = meta.guia.replace(/\bV\d{3}[-_]\s*/gi, '').trim() || meta.guia;
+          item.guideNumber = cleanGuia;
+          item.manualGuideInput = cleanGuia;
           const safeName = item.customerName.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_]/g, '_');
-          item.fileName = `Guia_Shalom_${safeName}_${meta.guia}.pdf`;
+          item.fileName = `Guia_Shalom_${safeName}_${cleanGuia}.pdf`;
         }
         if (meta.oseId) item.oseId = meta.oseId;
         if (meta.shalomStatus) item.shalomApiStatus = meta.shalomStatus;
@@ -571,10 +572,11 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
     }) => {
       if (meta.pickupCode && !item.pickupCode) item.pickupCode = meta.pickupCode;
       if (meta.guia && meta.guia !== 'S/G' && !meta.guia.startsWith('SH-')) {
-        item.guideNumber = meta.guia;
-        item.manualGuideInput = meta.guia;
+        const cleanGuia = meta.guia.replace(/\bV\d{3}[-_]\s*/gi, '').trim() || meta.guia;
+        item.guideNumber = cleanGuia;
+        item.manualGuideInput = cleanGuia;
         const safeName = item.customerName.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_]/g, '_');
-        item.fileName = `Guia_Shalom_${safeName}_${meta.guia}.pdf`;
+        item.fileName = `Guia_Shalom_${safeName}_${cleanGuia}.pdf`;
       }
       if (meta.oseId) item.oseId = meta.oseId;
       if (meta.shalomStatus) item.shalomApiStatus = meta.shalomStatus;
@@ -1743,7 +1745,7 @@ export const ShalomDeliveryModal: React.FC<ShalomDeliveryModalProps> = ({
                           <a
                             href={`https://wa.me/51${item.phone.slice(-9)}?text=${encodeURIComponent(
                               item.isShalom
-                                ? `⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n📄 *GUÍA DE SHALOM*\n⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n\nHola *${item.customerName}* 👋\nTu pedido ya fue dejado en *Shalom* ✅\n\n🔑 *CLAVE:* *${item.pickupCode || pickupCode}*\n📋 *GUÍA:* ${item.manualGuideInput || item.guideNumber || item.trackingCode}\n📍 *AGENCIA:* ${item.agencyName}\n\n🔍 Rastreo: https://rastrea.shalom.pe\n🪪 _Retira con DNI físico + clave._`
+                                ? `⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n📄 *GUÍA DE SHALOM*\n⬆️⬆️⬆️⬆️⬆️⬆️⬆️\n\nHola *${item.customerName}* 👋\nTu pedido ya fue dejado en *Shalom* ✅\n\n🔑 *CLAVE:* *${item.pickupCode || pickupCode}*\n📋 *GUÍA:* ${(item.manualGuideInput || item.guideNumber || item.trackingCode).replace(/\bV\d{3}[-_]\s*/gi, '')}\n📍 *AGENCIA:* ${item.agencyName}\n\n🔍 Rastreo: https://rastrea.shalom.pe\n🪪 _Retira con DNI físico + clave._`
                                 : `Hola *${item.customerName}* 👋\nTu pedido ya fue despachado ✅\n\n📋 *GUÍA:* ${item.manualGuideInput || item.guideNumber || item.trackingCode}\n📍 *DESTINO:* ${item.agencyName}`
                             )}`}
                             target="_blank"

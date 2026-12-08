@@ -411,9 +411,9 @@ export class ShalomController {
         };
       }
 
-      const serie = rawResData.serie || response?.data?.serie || 'V204';
+      const serie = rawResData.serie || response?.data?.serie || '';
       const rawGuia = rawResData.guia || rawResData.guide_number || rawResData.numero_guia || response?.data?.guia;
-      const fullGuia = rawGuia ? (serie && !String(rawGuia).includes('-') ? `${serie}-${rawGuia}` : String(rawGuia)) : null;
+      const fullGuia = rawGuia ? String(rawGuia).replace(/\bV\d{3}[-_]\s*/gi, '').trim() : null;
       const trackingCode = rawResData.codigo || rawResData.tracking_code || String(oseId);
       const confirmedPin = (pickupCode && pickupCode.length === 4)
         ? pickupCode
@@ -734,7 +734,8 @@ export class ShalomController {
       }
 
       const clientCleanDni = getOrderReceiverDni(matchedOrder) || targetDni || 'DNI';
-      const fullGuia = `${matchedOrder.serie || 'V204'}-${matchedOrder.guia || matchedOrder.id}`;
+      const cleanGuiaNum = String(matchedOrder.guia || matchedOrder.id || '').replace(/^V\d{3}[-_]?/i, '').trim();
+      const legacyFullGuia = `${matchedOrder.serie || 'V204'}-${cleanGuiaNum}`;
 
       let realPickupCode = '';
       // 1. PRIORIDAD ABSOLUTA: Buscar en Supabase la clave registrada para este pedido (ej: 0808)
@@ -742,7 +743,7 @@ export class ShalomController {
         const { data: dbOrder } = await supabaseAdmin
           .from('pedidos')
           .select('shalom_clave_recojo')
-          .or(`shalom_ose_id.eq.${matchedOrder.id},shalom_numero_guia.eq.${fullGuia}${clientCleanDni && clientCleanDni !== 'DNI' ? `,destino_detalle.ilike.%${clientCleanDni}%` : ''}`)
+          .or(`shalom_ose_id.eq.${matchedOrder.id},shalom_numero_guia.eq.${cleanGuiaNum},shalom_numero_guia.eq.${legacyFullGuia}${clientCleanDni && clientCleanDni !== 'DNI' ? `,destino_detalle.ilike.%${clientCleanDni}%` : ''}`)
           .limit(1)
           .maybeSingle();
 
@@ -762,15 +763,18 @@ export class ShalomController {
       }
 
       const receiverFullName = `${matchedOrder.receiver?.name || ''} ${matchedOrder.receiver?.last_name || ''}`.trim();
-      const filename = `Ticket_Oficial_Shalom_${matchedOrder.serie || 'V204'}_${matchedOrder.guia || matchedOrder.id}_${clientCleanDni}.pdf`;
+      const safeReceiver = receiverFullName.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 35);
+      const filename = safeReceiver
+        ? `Guia_Shalom_${safeReceiver}_${cleanGuiaNum}.pdf`
+        : `Guia_Shalom_${cleanGuiaNum}_${clientCleanDni}.pdf`;
 
-      console.log(`[SHALOM DIRECT FETCH SUCCESS] ✓ Obtenido PDF Oficial de Shalom con QR para Orden #${matchedOrder.id} (${pdfBufferData.length} bytes, Guía: ${fullGuia}, Clave: ${realPickupCode})`);
+      console.log(`[SHALOM DIRECT FETCH SUCCESS] ✓ Obtenido PDF Oficial de Shalom con QR para Orden #${matchedOrder.id} (${pdfBufferData.length} bytes, Guía: ${cleanGuiaNum}, Clave: ${realPickupCode})`);
 
       return {
         pdfBuffer: pdfBufferData,
         pdfBase64: pdfBufferData.toString('base64'),
         pickupCode: realPickupCode,
-        guia: fullGuia,
+        guia: cleanGuiaNum,
         oseId: String(matchedOrder.id),
         receiverDni: clientCleanDni,
         receiverName: receiverFullName,
@@ -1222,15 +1226,17 @@ export class ShalomController {
 
       if (docRes.data && docRes.data.length > 100) {
         const clientCleanDni = matchedOrderDni || targetDni || 'DNI';
-        const filename = `${filePrefix}_${matchedOrder.serie || 'V204'}_${matchedOrder.guia || matchedOrder.id}_${clientCleanDni}.pdf`;
-        const fullGuia = `${matchedOrder.serie || 'V204'}-${matchedOrder.guia || matchedOrder.id}`;
+        const cleanGuiaNum = String(matchedOrder.guia || matchedOrder.id || '').replace(/^V\d{3}[-_]?/i, '').trim();
+        const filename = `${filePrefix}_${cleanGuiaNum}_${clientCleanDni}.pdf`;
+        const fullGuia = cleanGuiaNum;
+        const legacyFullGuia = `${matchedOrder.serie || 'V204'}-${cleanGuiaNum}`;
         let realPickupCode = '';
         // 1. PRIORIDAD ABSOLUTA: Buscar en Supabase la clave registrada para este pedido (ej: 0808)
         try {
           const { data: dbOrder } = await supabaseAdmin
             .from('pedidos')
             .select('shalom_clave_recojo')
-            .or(`shalom_ose_id.eq.${matchedOrder.id},shalom_numero_guia.eq.${fullGuia}${clientCleanDni && clientCleanDni !== 'DNI' ? `,destino_detalle.ilike.%${clientCleanDni}%` : ''}`)
+            .or(`shalom_ose_id.eq.${matchedOrder.id},shalom_numero_guia.eq.${cleanGuiaNum},shalom_numero_guia.eq.${legacyFullGuia}${clientCleanDni && clientCleanDni !== 'DNI' ? `,destino_detalle.ilike.%${clientCleanDni}%` : ''}`)
             .limit(1)
             .maybeSingle();
 

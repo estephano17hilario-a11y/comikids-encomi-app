@@ -1,6 +1,10 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { EvolutionService } from '../services/evolution.service.js';
-import { buildShalomGuideWhatsAppCaption } from '../utils/shalomFormatters.js';
+import {
+  buildShalomGuideWhatsAppCaption,
+  buildCleanShalomGuideFileName,
+  stripShalomSeriePrefix,
+} from '../utils/shalomFormatters.js';
 import { z } from 'zod';
 import axios from 'axios';
 import { env } from '../config/env.js';
@@ -708,10 +712,17 @@ export class TenantController {
           individualPickupCode = (request.body as any)?.pickupCode || '0808';
         }
 
-        // 3. Armar el Mensaje Oficial Claro y Estructurado para WhatsApp
+        // 3. Armar el Mensaje Oficial Claro y Estructurado para WhatsApp (sin prefijo V204)
+        const cleanGuideNumber = stripShalomSeriePrefix(order.guideNumber) || order.guideNumber;
+        formattedFileName = buildCleanShalomGuideFileName({
+          fileName: formattedFileName,
+          customerName: order.customerName,
+          guideNumber: cleanGuideNumber,
+          fallbackId: clientDni || phoneClean.slice(-9),
+        });
         const messageCaption = buildShalomGuideWhatsAppCaption({
           customerName: order.customerName,
-          guideNumber: order.guideNumber || 'Oficial',
+          guideNumber: cleanGuideNumber || 'Oficial',
           pickupCode: individualPickupCode,
           agencyName: order.agencyName,
         });

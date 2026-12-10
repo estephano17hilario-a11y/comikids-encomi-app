@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-08T21:41:04.873Z",
+  "timestamp": "2026-12-10T00:31:41.943Z",
   "dryRun": false,
-  "durationSec": 9,
-  "hasChanges": true,
-  "totalChangesCount": 3,
+  "durationSec": 6.8,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 509,
     "soloOrigenNoRecibe": 0,
     "disabledReal": 29,
     "hiddenInternalOrQa": 37,
-    "dbUpserted": 5,
+    "dbUpserted": 0,
     "staticCatalogCount": 537,
     "canonicalDestinations": 509
   },
@@ -24,29 +24,8 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [
-      {
-        "id": 240,
-        "code": "PRO.SJL",
-        "name": "LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES",
-        "previousName": "LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES",
-        "address": "AV. PRÓCERES DE LA INDEPENDENCIA NRO. 1295 - 1299 REFERENCIA: AL COSTADO DEL BANCO DE LA NACIÓN DE AV. LOS TUSILAGOS OESTE"
-      }
-    ],
-    "renamed": [
-      {
-        "id": 373,
-        "code": "bcll",
-        "oldName": "CALLAO / CALLAO / BELLAVISTA / BELLAVISTA CALLAO",
-        "newName": "CALLAO / CALLAO / BELLAVISTA / AV. FAUCETT BELLAVISTA"
-      },
-      {
-        "id": 362,
-        "code": "BSA",
-        "oldName": "PIURA / SULLANA / BELLAVISTA / BELLAVISTA SULLANA",
-        "newName": "PIURA / SULLANA / BELLAVISTA / SULLANA BELLAVISTA"
-      }
-    ],
+    "reactivated": [],
+    "renamed": [],
     "codeChanged": [],
     "addressChanged": [],
     "locationChanged": [],

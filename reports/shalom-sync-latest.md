@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** martes, 8 de diciembre de 2026, 4:41:04 p. m.
+- **Fecha (Hora Perú):** miércoles, 9 de diciembre de 2026, 7:31:41 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 9s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
+- **Duración:** 6.8s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -16,8 +16,8 @@
 | 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **29** |
 | 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **37** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **1** |
-| 🏷️ Cambios de nombre / sucursal / nomenclatura | **2** |
+| 🌟 Agencias reactivadas / recién habilitadas | **0** |
+| 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
 | 🔤 Cambios de código / abreviatura | **0** |
 | 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
@@ -26,19 +26,6 @@
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
-
-## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
-
-| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
-|---:|---|---|---|---|
-| 240 | `PRO.SJL` | LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES | LIMA / LIMA / SAN JUAN DE LURIGANCHO / SJL-AV.PROCERES | AV. PRÓCERES DE LA INDEPENDENCIA NRO. 1295 - 1299 REFERENCIA: AL COSTADO DEL BANCO DE LA NACIÓN DE AV. LOS TUSILAGOS OESTE |
-
-## 🏷️ 3. Cambios de Nombre / Sucursal / Nomenclatura (2)
-
-| ID | Código | Nombre Anterior (BD) | Nombre Nuevo (API Shalom) |
-|---:|---|---|---|
-| 373 | `bcll` | ~~CALLAO / CALLAO / BELLAVISTA / BELLAVISTA CALLAO~~ | **CALLAO / CALLAO / BELLAVISTA / AV. FAUCETT BELLAVISTA** |
-| 362 | `BSA` | ~~PIURA / SULLANA / BELLAVISTA / BELLAVISTA SULLANA~~ | **PIURA / SULLANA / BELLAVISTA / SULLANA BELLAVISTA** |
 
 ## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (8)
 

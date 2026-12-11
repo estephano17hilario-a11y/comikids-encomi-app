@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-10T00:31:41.943Z",
+  "timestamp": "2026-12-11T02:59:32.207Z",
   "dryRun": false,
-  "durationSec": 6.8,
+  "durationSec": 6.7,
   "hasChanges": false,
   "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 509,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 29,
-    "hiddenInternalOrQa": 37,
-    "dbUpserted": 0,
+    "disabledReal": 30,
+    "hiddenInternalOrQa": 36,
+    "dbUpserted": 6,
     "staticCatalogCount": 537,
     "canonicalDestinations": 509
   },
@@ -55,7 +55,7 @@
     {
       "id": 737,
       "code": "HCSMT",
-      "name": "LIMA / HUAURA / HUACHO / HUACHO SAN MARTÍN CO (POR DEFINIR)",
+      "name": "LIMA / HUAURA / HUACHO / SAN MARTÍN HUACHO CO",
       "address": "PROLONGACION SAN MARTIN 1087, REF. AL FRENTE DE LA PAZULEA VICTOR RAUL HAYA DE LA TORRE"
     },
     {

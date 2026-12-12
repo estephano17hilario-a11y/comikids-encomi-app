@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** jueves, 10 de diciembre de 2026, 9:59:32 p. m.
+- **Fecha (Hora Perú):** viernes, 11 de diciembre de 2026, 9:59:51 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 6.7s
-- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
+- **Duración:** 7.3s
+- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -11,15 +11,15 @@
 | Métrica | Cantidad |
 |---|---:|
 | 📡 Total registros devueltos por API Shalom | **572** |
-| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **509** |
+| ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **510** |
 | 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **0** |
-| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **30** |
+| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **29** |
 | 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **36** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **0** |
+| 🌟 Agencias reactivadas / recién habilitadas | **1** |
 | 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
 | 🔤 Cambios de código / abreviatura | **0** |
-| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
+| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **1** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
@@ -27,7 +27,19 @@
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
 
-## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (8)
+## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
+
+| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
+|---:|---|---|---|---|
+| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR) | AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA. |
+
+## 📍 5. Cambios de Dirección / Saneamiento (1)
+
+| ID | Código | Agencia | Dirección Anterior | Dirección Nueva |
+|---:|---|---|---|---|
+| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA | AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA. |
+
+## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (7)
 
 > Estas sedes existen en la API de Shalom pero aún tienen `habilitado: false`. En cuanto Shalom las habilite, el cron diario de las **5:00 AM** las activará automáticamente.
 
@@ -40,7 +52,6 @@
 | 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR) | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
 | 746 | `MCICA` | LA LIBERTAD / TRUJILLO / EL PORVENIR / AV MANCO INCA | CALLE MANCO INCA 0522 PP .JJ, REF. CRUCE CON AV. PUMACAHUA Y A 1 CDRA. DE SEDALIB |
 | 751 | `AVJSGZ` | CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA | AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA |
-| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA |
 
 ---
 _Generado automáticamente por `scripts/sync-shalom.mjs` (Cron Diario 05:00 AM Hora Perú)._

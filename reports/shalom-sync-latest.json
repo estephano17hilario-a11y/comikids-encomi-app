@@ -1,18 +1,18 @@
 {
-  "timestamp": "2026-12-11T02:59:32.207Z",
+  "timestamp": "2026-12-12T02:59:51.119Z",
   "dryRun": false,
-  "durationSec": 6.7,
-  "hasChanges": false,
-  "totalChangesCount": 0,
+  "durationSec": 7.3,
+  "hasChanges": true,
+  "totalChangesCount": 2,
   "totals": {
     "apiTotal": 572,
-    "activeValid": 509,
+    "activeValid": 510,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 30,
+    "disabledReal": 29,
     "hiddenInternalOrQa": 36,
-    "dbUpserted": 6,
-    "staticCatalogCount": 537,
-    "canonicalDestinations": 509
+    "dbUpserted": 1,
+    "staticCatalogCount": 538,
+    "canonicalDestinations": 510
   },
   "crossVerification": {
     "ok": false,
@@ -24,10 +24,26 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [],
+    "reactivated": [
+      {
+        "id": 752,
+        "code": "CYHNA",
+        "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
+        "previousName": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR)",
+        "address": "AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA."
+      }
+    ],
     "renamed": [],
     "codeChanged": [],
-    "addressChanged": [],
+    "addressChanged": [
+      {
+        "id": 752,
+        "code": "CYHNA",
+        "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
+        "oldAddress": "AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA",
+        "newAddress": "AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA."
+      }
+    ],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
@@ -81,12 +97,6 @@
       "code": "AVJSGZ",
       "name": "CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA",
       "address": "AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA"
-    },
-    {
-      "id": 752,
-      "code": "CYHNA",
-      "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
-      "address": "AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA"
     }
   ]
 }

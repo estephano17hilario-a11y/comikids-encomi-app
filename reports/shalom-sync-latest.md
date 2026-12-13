@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** viernes, 11 de diciembre de 2026, 9:59:51 p. m.
+- **Fecha (Hora Perú):** sábado, 12 de diciembre de 2026, 8:45:12 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 7.3s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
+- **Duración:** 11.7s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -13,31 +13,19 @@
 | 📡 Total registros devueltos por API Shalom | **572** |
 | ✅ Agencias activas válidas como destino (`OS=1` y `destino=1`) | **510** |
 | 🚫 Agencias SOLO ENVÍOS / No reciben destino (visibles 30d bloqueadas) | **0** |
-| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **29** |
-| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **36** |
+| 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **30** |
+| 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **35** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **1** |
+| 🌟 Agencias reactivadas / recién habilitadas | **0** |
 | 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
 | 🔤 Cambios de código / abreviatura | **0** |
-| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **1** |
+| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
-
-## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
-
-| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
-|---:|---|---|---|---|
-| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR) | AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA. |
-
-## 📍 5. Cambios de Dirección / Saneamiento (1)
-
-| ID | Código | Agencia | Dirección Anterior | Dirección Nueva |
-|---:|---|---|---|---|
-| 752 | `CYHNA` | HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA | AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA | AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA. |
 
 ## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (7)
 
@@ -49,7 +37,7 @@
 | 735 | `CSCANT` | LAMBAYEQUE / CHICLAYO / LA VICTORIA / CHOSICA DEL NORTE CO | MZ. 1 LOTE 1C-2 URB. LOTIZACION CHOSICA DEL NORTE, REF. A MEDIA CDRA. DE LA INTERSECCIÓN CON CALLE SAN MARTIN / A UNOS MTS. DE ALBORADA EVENTOS Y RECEPCIONES |
 | 737 | `HCSMT` | LIMA / HUAURA / HUACHO / SAN MARTÍN HUACHO CO | PROLONGACION SAN MARTIN 1087, REF. AL FRENTE DE LA PAZULEA VICTOR RAUL HAYA DE LA TORRE |
 | 739 | `PBA` | LAMBAYEQUE / CHICLAYO / PIMENTEL / PIMENTEL (POR DEFINIR) | CALLE . JUAN VELASCO ALVARADO N° 472 , PIMENTEL - CHICLAYO - LAMBAYEQUE. REFERENCIAS: INTERSECCIÓN CON LA CALLE CIRO ALEGRIA. / A UNAS CUADRAS DEL CENTRO DE SALUD "PIMENTEL". |
-| 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR) | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
+| 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / AV PALIAN | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
 | 746 | `MCICA` | LA LIBERTAD / TRUJILLO / EL PORVENIR / AV MANCO INCA | CALLE MANCO INCA 0522 PP .JJ, REF. CRUCE CON AV. PUMACAHUA Y A 1 CDRA. DE SEDALIB |
 | 751 | `AVJSGZ` | CALLAO / CALLAO / BELLAVISTA / AV. JOSÉ GALVEZ BELLAVISTA | AV. JOSE GALVEZ 1383 - BELLAVISTA, CALLAO - CALLAO, REF. A 2 CDRS. DE FARENET DEL ÓVALO LA PERLA |
 

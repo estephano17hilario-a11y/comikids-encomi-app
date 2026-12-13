@@ -1,15 +1,15 @@
 {
-  "timestamp": "2026-12-12T02:59:51.119Z",
+  "timestamp": "2026-12-13T01:45:12.986Z",
   "dryRun": false,
-  "durationSec": 7.3,
-  "hasChanges": true,
-  "totalChangesCount": 2,
+  "durationSec": 11.7,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 510,
     "soloOrigenNoRecibe": 0,
-    "disabledReal": 29,
-    "hiddenInternalOrQa": 36,
+    "disabledReal": 30,
+    "hiddenInternalOrQa": 35,
     "dbUpserted": 1,
     "staticCatalogCount": 538,
     "canonicalDestinations": 510
@@ -24,26 +24,10 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [
-      {
-        "id": 752,
-        "code": "CYHNA",
-        "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
-        "previousName": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA (POR DEFINIR)",
-        "address": "AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA."
-      }
-    ],
+    "reactivated": [],
     "renamed": [],
     "codeChanged": [],
-    "addressChanged": [
-      {
-        "id": 752,
-        "code": "CYHNA",
-        "name": "HUANUCO / HUANUCO / PILLCO MARCA / CAYHUAYNA",
-        "oldAddress": "AV. PILCOMARCA N° 133- CAYHUAYNA- HUANUCO REFERENCIA: FRENTE AL GRIFO DELTA",
-        "newAddress": "AV. PILCOMARCA N.° 133 - CAYHUAYNA - HUÁNUCO REFERENCIA: FRENTE AL GRIFO DELTA."
-      }
-    ],
+    "addressChanged": [],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
@@ -83,7 +67,7 @@
     {
       "id": 743,
       "code": "PLH",
-      "name": "JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR)",
+      "name": "JUNIN / HUANCAYO / HUANCAYO / AV PALIAN",
       "address": "AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN"
     },
     {

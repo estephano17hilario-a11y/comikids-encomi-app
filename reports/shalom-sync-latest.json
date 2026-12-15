@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-14T01:31:47.727Z",
+  "timestamp": "2026-12-15T07:15:51.637Z",
   "dryRun": false,
-  "durationSec": 6.4,
+  "durationSec": 9.1,
   "hasChanges": false,
   "totalChangesCount": 0,
   "totals": {
@@ -10,7 +10,7 @@
     "soloOrigenNoRecibe": 0,
     "disabledReal": 30,
     "hiddenInternalOrQa": 35,
-    "dbUpserted": 1,
+    "dbUpserted": 0,
     "staticCatalogCount": 538,
     "canonicalDestinations": 510
   },

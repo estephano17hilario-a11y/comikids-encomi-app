@@ -1,9 +1,9 @@
 # 📦 Reporte Diario de Sincronización de Agencias Shalom
 
-- **Fecha (Hora Perú):** martes, 15 de diciembre de 2026, 11:38:04 p. m.
+- **Fecha (Hora Perú):** miércoles, 16 de diciembre de 2026, 2:45:07 p. m.
 - **Ejecución:** ✅ Producción (Base de datos actualizada)
-- **Duración:** 7.1s
-- **Estado:** 🔔 **CAMBIOS DETECTADOS Y APLICADOS**
+- **Duración:** 7.3s
+- **Estado:** ✨ **SIN CAMBIOS (Catálogo 100% al día)**
 - **Verificación Cruzada Oficial (`shalomcontrol.com`):** ⚠️ No disponible temporalmente (HTTP 401 Unauthorized) — se usó solo `api.shalom-api-peru.com`
 
 ## 📊 Resumen Ejecutivo
@@ -16,28 +16,16 @@
 | 🛑 Agencias cerradas/deshabilitadas (visibles 30d con aviso `YA NO EXISTE`) | **29** |
 | 🧹 Registros internos / aeropuertos / `SOLO ENVÍOS` / `(POR DEFINIR)` / QA ocultos | **35** |
 | ✨ Nuevas agencias agregadas | **0** |
-| 🌟 Agencias reactivadas / recién habilitadas | **1** |
+| 🌟 Agencias reactivadas / recién habilitadas | **0** |
 | 🏷️ Cambios de nombre / sucursal / nomenclatura | **0** |
 | 🔤 Cambios de código / abreviatura | **0** |
-| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **1** |
+| 📍 Cambios de dirección / mudanzas / saneamiento de texto | **0** |
 | 🗺️ Cambios de ubicación (Depto / Prov / Ubigeo / GPS) | **0** |
 | 🕐 Cambios de horario o teléfono | **0** |
 | 🛑 Bajas reales detectadas (deshabilitadas o eliminadas) | **0** |
 | 🧹 Depuración de QA / internos / aeropuertos / `(POR DEFINIR)` | **0** |
 | 📦 Pedidos activos actualizados / limpiados | **0** |
 | ⚠️ Alertas en pedidos activos | **0** |
-
-## 🌟 2. Agencias Reactivadas / Recién Habilitadas (1)
-
-| ID | Código | Nombre Actual | Nombre Anterior | Dirección |
-|---:|---|---|---|---|
-| 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / AV PALIAN | JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR) | AV. PALIÁN MZ. G - LT. 22, REF. A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
-
-## 📍 5. Cambios de Dirección / Saneamiento (1)
-
-| ID | Código | Agencia | Dirección Anterior | Dirección Nueva |
-|---:|---|---|---|---|
-| 743 | `PLH` | JUNIN / HUANCAYO / HUANCAYO / AV PALIAN | AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN | AV. PALIÁN MZ. G - LT. 22, REF. A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN |
 
 ## 👀 Próximas Sedes en Preparación en API Shalom (`habilitado=false`) (6)
 

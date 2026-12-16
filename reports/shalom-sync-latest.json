@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-16T04:38:04.506Z",
+  "timestamp": "2026-12-16T19:45:07.918Z",
   "dryRun": false,
-  "durationSec": 7.1,
-  "hasChanges": true,
-  "totalChangesCount": 2,
+  "durationSec": 7.3,
+  "hasChanges": false,
+  "totalChangesCount": 0,
   "totals": {
     "apiTotal": 572,
     "activeValid": 511,
     "soloOrigenNoRecibe": 0,
     "disabledReal": 29,
     "hiddenInternalOrQa": 35,
-    "dbUpserted": 1,
+    "dbUpserted": 0,
     "staticCatalogCount": 539,
     "canonicalDestinations": 511
   },
@@ -24,26 +24,10 @@
   },
   "changes": {
     "newAgencies": [],
-    "reactivated": [
-      {
-        "id": 743,
-        "code": "PLH",
-        "name": "JUNIN / HUANCAYO / HUANCAYO / AV PALIAN",
-        "previousName": "JUNIN / HUANCAYO / HUANCAYO / PALIAN HUANCAYO (POR DEFINIR)",
-        "address": "AV. PALIÁN MZ. G - LT. 22, REF. A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN"
-      }
-    ],
+    "reactivated": [],
     "renamed": [],
     "codeChanged": [],
-    "addressChanged": [
-      {
-        "id": 743,
-        "code": "PLH",
-        "name": "JUNIN / HUANCAYO / HUANCAYO / AV PALIAN",
-        "oldAddress": "AV. PALIÁN MZ. G - LT. 22, REF: A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN",
-        "newAddress": "AV. PALIÁN MZ. G - LT. 22, REF. A DOS CDRAS. DEL COLEGIO ASUNCIÓN DE PALIÁN"
-      }
-    ],
+    "addressChanged": [],
     "locationChanged": [],
     "scheduleOrPhoneChanged": [],
     "deactivatedReal": [],
